@@ -22,7 +22,9 @@ jobs:
           python tests/content_quality.py
           python tests/qa_smoke.py
       - name: Free release and portal contract
-        run: python tests/free_portal.py
+        run: |
+          python tests/free_portal.py
+          python tests/round_features.py
         env:
           MIPO_FREE_PLAY: "1"
       - name: HTTP flow smoke test
