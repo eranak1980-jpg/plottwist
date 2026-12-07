@@ -1,4 +1,4 @@
-import json,os,random,secrets,sqlite3,mimetypes
+import json,os,random,secrets,sqlite3,mimetypes,time
 PREVIEW_MODE=os.getenv('IS_PULL_REQUEST','').strip().lower()=='true'
 if PREVIEW_MODE:
  os.environ.pop('DATABASE_URL',None)
@@ -101,6 +101,24 @@ class request_connection:
     else:raw.commit()
    finally:
     raw.close();delattr(_DB_LOCAL,'connection')
+AVATARS=('😎','🦊','🐼','🦁','🐸','🦄','🐯','🐨','🤖','👽','🐙','🐧')
+def init_round_features(c):
+ c.execute("CREATE TABLE IF NOT EXISTS round_clocks(game_id BIGINT,image_run INTEGER,round_no INTEGER,deadline DOUBLE PRECISION,PRIMARY KEY(game_id,image_run,round_no))")
+def round_deadline(g):
+ if g['status']!='playing':return None
+ with cn() as c:
+  existing=c.execute('SELECT deadline FROM round_clocks WHERE game_id=? AND image_run=? AND round_no=?',(g['id'],g['image_run'],g['round_no'])).fetchone()
+  if existing:return existing['deadline']
+  c.execute('INSERT INTO round_clocks(game_id,image_run,round_no,deadline) VALUES(?,?,?,?) ON CONFLICT(game_id,image_run,round_no) DO NOTHING',(g['id'],g['image_run'],g['round_no'],time.time()+30))
+  row=c.execute('SELECT deadline FROM round_clocks WHERE game_id=? AND image_run=? AND round_no=?',(g['id'],g['image_run'],g['round_no'])).fetchone()
+ return row['deadline']
+def round_expired(g):
+ deadline=round_deadline(g)
+ return deadline is not None and time.time()>=deadline
+def round_points(g):
+ tb=tie_data(g)
+ if tb and int(g['round_no'])>=int(tb.get('start',9999)):return 1
+ return 3 if (int(g['round_no'])+1)%5==0 else 1
 def init_feedback(c):
  if getattr(c,'pg',False):c.execute("ALTER TABLE games ADD COLUMN IF NOT EXISTS round_card TEXT DEFAULT ''")
  elif 'round_card' not in {r['name'] for r in c.execute('PRAGMA table_info(games)').fetchall()}:c.execute("ALTER TABLE games ADD COLUMN round_card TEXT DEFAULT ''")
@@ -126,6 +144,7 @@ def init():
    c.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS last_seen TEXT DEFAULT ''")
    c.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS client_id TEXT DEFAULT ''")
    c.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS gender TEXT DEFAULT 'unspecified'")
+   c.execute("ALTER TABLE players ADD COLUMN IF NOT EXISTS avatar TEXT DEFAULT '😎'")
    c.execute("""CREATE TABLE IF NOT EXISTS guesses(game_id BIGINT,round_no INTEGER,player_id BIGINT,guess TEXT,UNIQUE(game_id,round_no,player_id))""")
    c.execute("""CREATE TABLE IF NOT EXISTS hero_scenes(game_id BIGINT,round_no INTEGER,image_data TEXT,created TEXT,UNIQUE(game_id,round_no))""")
    c.execute("""CREATE TABLE IF NOT EXISTS round_scores(game_id BIGINT,round_no INTEGER,created TEXT,UNIQUE(game_id,round_no))""")
@@ -146,7 +165,7 @@ def init():
    c.execute("ALTER TABLE games ADD COLUMN IF NOT EXISTS access_kind TEXT DEFAULT 'pilot'")
    c.execute("ALTER TABLE games ADD COLUMN IF NOT EXISTS entitlement_id TEXT DEFAULT ''")
    c.execute("ALTER TABLE games ADD COLUMN IF NOT EXISTS max_rounds INTEGER DEFAULT 30")
-   init_feedback(c);image_jobs.init_jobs(c);instant.init(c);budget.init(c);commerce.init(c);analytics.init(c);retention_cleanup(c)
+   init_round_features(c);init_feedback(c);image_jobs.init_jobs(c);instant.init(c);budget.init(c);commerce.init(c);analytics.init(c);retention_cleanup(c)
   return
  DB.parent.mkdir(parents=True,exist_ok=True)
  with cn() as c:
@@ -156,9 +175,9 @@ def init():
    if n not in gc:c.execute(f'ALTER TABLE games ADD COLUMN {n} {d}')
   if 'tiebreak' not in gc:c.execute("ALTER TABLE games ADD COLUMN tiebreak TEXT DEFAULT '{}'")
   if 'image_run' not in gc:c.execute('ALTER TABLE games ADD COLUMN image_run INTEGER DEFAULT 0')
-  init_feedback(c);image_jobs.init_jobs(c);instant.init(c)
+  init_round_features(c);init_feedback(c);image_jobs.init_jobs(c);instant.init(c)
   pc={r['name'] for r in c.execute('PRAGMA table_info(players)')}
-  for n,d in [('adult_confirmed','INTEGER DEFAULT 0'),('photo_data',"TEXT DEFAULT ''"),('photo_consent','INTEGER DEFAULT 0'),('photo_revision','INTEGER NOT NULL DEFAULT 0'),('active','INTEGER DEFAULT 1'),('last_seen',"TEXT DEFAULT ''"),('client_id',"TEXT DEFAULT ''"),('gender',"TEXT DEFAULT 'unspecified'")]:
+  for n,d in [('adult_confirmed','INTEGER DEFAULT 0'),('photo_data',"TEXT DEFAULT ''"),('photo_consent','INTEGER DEFAULT 0'),('photo_revision','INTEGER NOT NULL DEFAULT 0'),('active','INTEGER DEFAULT 1'),('last_seen',"TEXT DEFAULT ''"),('client_id',"TEXT DEFAULT ''"),('gender',"TEXT DEFAULT 'unspecified'"),('avatar',"TEXT DEFAULT '😎'")]:
    if n not in pc:c.execute(f'ALTER TABLE players ADD COLUMN {n} {d}')
   c.execute("DELETE FROM players WHERE id NOT IN (SELECT MIN(id) FROM players GROUP BY game_id,LOWER(TRIM(name)))")
   c.execute("CREATE UNIQUE INDEX IF NOT EXISTS players_game_name_ci ON players(game_id,LOWER(TRIM(name)))")
@@ -171,7 +190,7 @@ def _players(c,gid,include_photos=False):
  # State and lobby polling only need photo readiness. Returning a one-byte marker
  # keeps existing boolean callers compatible without copying multi-megabyte blobs.
  photo="photo_data" if include_photos else "CASE WHEN COALESCE(photo_data,'')<>'' AND COALESCE(photo_consent,0)=1 THEN '1' ELSE '' END AS photo_data"
- cols='id,game_id,name,token,score,joined,'+photo+',photo_consent,photo_revision,active,last_seen,client_id,adult_confirmed,gender'
+ cols='id,game_id,name,token,score,joined,'+photo+',photo_consent,photo_revision,active,last_seen,client_id,adult_confirmed,gender,avatar'
  return c.execute('SELECT '+cols+' FROM players WHERE game_id=? ORDER BY id',(gid,)).fetchall()
 def player_photo_url(code,player):
  if not player or not player['photo_data']:return ''
@@ -752,7 +771,7 @@ def ensure_round_score(g,ps,guessed,sub=None):
  if sub is None:
   _,_,_,sub=qdata(g,active)
  active_guessers=[p for p in active if not sub or p['id']!=sub['id']]
- if not g['answer'] or len([p for p in active_guessers if p['id'] in guessed])<len(active_guessers):return False
+ if not g['answer'] or (not round_expired(g) and len([p for p in active_guessers if p['id'] in guessed])<len(active_guessers)):return False
  with cn() as c:
   if USE_PG:
    claimed=c.execute('INSERT INTO round_scores(game_id,round_no,created) VALUES(?,?,?) ON CONFLICT(game_id,round_no) DO NOTHING RETURNING round_no',(g['id'],g['round_no'],now())).fetchone()
@@ -762,7 +781,7 @@ def ensure_round_score(g,ps,guessed,sub=None):
    if getattr(cur,'rowcount',0)!=1:return False
   actual=(other_label(game_language(g)) if str(g['answer']).startswith('OTHER::') else g['answer'])
   for pid,guess in guessed.items():
-   if pid in {p['id'] for p in active_guessers} and guess==actual:c.execute('UPDATE players SET score=score+1 WHERE id=?',(pid,))
+   if pid in {p['id'] for p in active_guessers} and guess==actual:c.execute('UPDATE players SET score=score+? WHERE id=?',(round_points(g),pid))
  return True
 def decode_data_url(data):
  try:
@@ -899,6 +918,8 @@ class H(BaseHTTPRequestHandler):
     vote_rows=c.execute('SELECT topic,COUNT(*) AS n FROM topic_votes WHERE game_id=? GROUP BY topic ORDER BY n DESC,topic',(g['id'],)).fetchall();state_votes={r['topic']:r['n'] for r in vote_rows}
     my_votes=[r['topic'] for r in c.execute('SELECT topic FROM topic_votes WHERE game_id=? AND player_id=?',(g['id'],me['id'] if me else -1)).fetchall()] if me else []
    guessed={r['player_id']:r['guess'] for r in gs};active_ids={x['id'] for x in ps if int(x['active'] if x['active'] is not None else 1)==1};need=len([x for x in ps if sub and x['id']!=sub['id'] and x['id'] in active_ids]);ready=bool(g['answer']) and len([pid for pid in guessed if pid in active_ids and (not sub or pid!=sub['id'])])>=need
+   deadline=round_deadline(g);expired=deadline is not None and time.time()>=deadline
+   ready=ready or expired
    if ready and ensure_round_score(g,ps,guessed,sub):
     ps=players(g['id']);me=next((x for x in ps if x['token']==tok),None)
    hero=g['round_no'] in hero_rounds;finalhero=99 in hero_rounds
@@ -911,18 +932,19 @@ class H(BaseHTTPRequestHandler):
    state_topics=state_topics[:10]
    presence={x['id']:(True if me and x['id']==me['id'] else recently_seen(x)) for x in ps}
    return self.J({
+    'deadline':deadline,'server_time':time.time(),'round_points':round_points(g),'timed_out':expired,'avatar_choices':AVATARS,
     'code':g['code'],'status':g['status'],'round':g['round_no'],'total':total_rounds(g),'is_host':is_host,
     'adult_required':adult_required(state_topics,g['spice']),'adults_ready':all(x['adult_confirmed'] for x in ps if x['active']),
-    'me':{'adult_confirmed':bool(me['adult_confirmed']),'id':me['id'],'name':me['name'],'gender':me['gender'],'score':me['score'],'has_photo':bool(me['photo_data'])} if me else None,
-    'players':[{'id':x['id'],'name':x['name'],'gender':x['gender'],'score':x['score'],'active':bool(int(x['active'] if x['active'] is not None else 1)),'connected':bool(presence.get(x['id'])),'can_continue_without':bool(is_host and g['status']=='playing' and int(x['active'] if x['active'] is not None else 1)==1 and (not me or x['id']!=me['id']) and not presence.get(x['id'])),'has_photo':bool(x['photo_data']),'photo_url':player_photo_url(g['code'],x)} for x in ps],
+    'me':{'adult_confirmed':bool(me['adult_confirmed']),'id':me['id'],'name':me['name'],'gender':me['gender'],'avatar':me['avatar'],'score':me['score'],'has_photo':bool(me['photo_data'])} if me else None,
+    'players':[{'id':x['id'],'name':x['name'],'gender':x['gender'],'avatar':x['avatar'],'score':x['score'],'active':bool(int(x['active'] if x['active'] is not None else 1)),'connected':bool(presence.get(x['id'])),'can_continue_without':bool(is_host and g['status']=='playing' and int(x['active'] if x['active'] is not None else 1)==1 and (not me or x['id']!=me['id']) and not presence.get(x['id'])),'has_photo':bool(x['photo_data']),'photo_url':player_photo_url(g['code'],x)} for x in ps],
     'photo_count':sum(1 for x in ps if x['photo_data']),
     'can_reopen':bool(is_host and g['status']=='playing' and int(g['round_no'])==0 and not mem(g)),
-    'subject':{'id':sub['id'],'name':sub['name'],'gender':sub['gender'],'has_photo':bool(sub['photo_data']),'photo_url':player_photo_url(g['code'],sub)} if sub else None,
+    'subject':{'id':sub['id'],'name':sub['name'],'gender':sub['gender'],'avatar':sub['avatar'],'has_photo':bool(sub['photo_data']),'photo_url':player_photo_url(g['code'],sub)} if sub else None,
     'type':typ,'question':text,'options':opts,'answer':shown if reveal else None,'feedback_reasons':feedback_reasons,
     # Match Twist secret answers were removed: Reveal chat/reactions are non-blocking.
     'interactive':'','interactive_match':None,
     'answered':bool(g['answer']),'my_guess':myguess,'my_correct':iscorrect,
-    'all_guesses':[{'player_id':x['id'],'name':x['name'],'gender':x['gender'],'guess':guessed.get(x['id']),'correct':guessed.get(x['id'])==actual,'photo_url':player_photo_url(g['code'],x)} for x in ps if sub and x['id']!=sub['id'] and x['id'] in guessed] if reveal else [],
+    'all_guesses':[{'player_id':x['id'],'name':x['name'],'gender':x['gender'],'avatar':x['avatar'],'guess':guessed.get(x['id']),'correct':guessed.get(x['id'])==actual,'photo_url':player_photo_url(g['code'],x)} for x in ps if sub and x['id']!=sub['id'] and x['id'] in guessed] if reveal else [],
     'guessed':bool(me and me['id'] in guessed),'guess_count':len(guessed),'guess_need':need,
     'waiting_for':[x['name'] for x in ps if sub and x['id']!=sub['id'] and x['id'] in active_ids and x['id'] not in guessed],
     'reveal':reveal,'image_run':g['image_run'],'ai_images_enabled':bool(not free_play() and g['access_kind']!='crazygames' and g['ai_images_enabled']),'hero_eligible':bool(not free_play() and g['access_kind']!='crazygames' and g['ai_images_enabled'] and sub and sub['photo_data'] and sub['photo_consent']),
@@ -1251,9 +1273,10 @@ class H(BaseHTTPRequestHandler):
   if act=='profile':
    me=next((x for x in ps if x['token']==d.get('token')),None)
    if not me:return self.J({'error':'player_not_found'},404)
-   gender=d.get('gender')
+   gender=d.get('gender',me['gender']);avatar=d.get('avatar',me['avatar'])
+   if avatar not in AVATARS:return self.J({'error':'invalid_avatar'},400)
    if gender not in ('male','female','unspecified'):return self.J({'error':'invalid_gender'},400)
-   with cn() as c:c.execute('UPDATE players SET gender=? WHERE id=?',(gender,me['id']))
+   with cn() as c:c.execute('UPDATE players SET gender=?,avatar=? WHERE id=?',(gender,avatar,me['id']))
    return self.J({'ok':True})
   if act=='photo':
    me=next((x for x in ps if x['token']==d.get('token')),None);data=d.get('data_url','')
@@ -1322,6 +1345,7 @@ class H(BaseHTTPRequestHandler):
      c.execute('DELETE FROM '+table+' WHERE game_id=?',(g['id'],))
     analytics.record(c,'game_started',g['owner_key'] or g['host'],g['id'],{'access':g['access_kind'],'rounds':total_rounds(current)})
    return self.J({'ok':True,'tailored_questions':len(pack)})
+  if act in ('answer','guess') and round_expired(g):return self.J({'error':'round_expired'},409)
   if act=='answer':
    me=next((x for x in ps if x['token']==d.get('token')),None);ans=str(d.get('answer',''))[:160]
    if not me or not sub or me['id']!=sub['id']:return self.J({'error':'subject_only'},403)
@@ -1332,7 +1356,7 @@ class H(BaseHTTPRequestHandler):
     ans='OTHER::'+custom[:120]
    elif ans not in opts:return self.J({'error':'invalid_answer'},400)
    with cn() as c:
-    cur=c.execute("UPDATE games SET answer=? WHERE id=? AND answer='' AND status='playing' AND image_run=? AND round_no=? AND EXISTS(SELECT 1 FROM players WHERE id=? AND active=1)",(ans,g['id'],g['image_run'],g['round_no'],me['id']))
+    cur=c.execute("UPDATE games SET answer=? WHERE id=? AND answer='' AND status='playing' AND image_run=? AND round_no=? AND EXISTS(SELECT 1 FROM players WHERE id=? AND active=1) AND EXISTS(SELECT 1 FROM round_clocks WHERE game_id=games.id AND image_run=games.image_run AND round_no=games.round_no AND deadline>?)",(ans,g['id'],g['image_run'],g['round_no'],me['id'],time.time()))
     changed=getattr(cur,'rowcount',0)==1
     if not changed:
      old=c.execute('SELECT answer,image_run,round_no,status FROM games WHERE id=?',(g['id'],)).fetchone()
@@ -1348,6 +1372,7 @@ class H(BaseHTTPRequestHandler):
     if not USE_PG:c.execute('BEGIN IMMEDIATE')
     current=c.execute('SELECT * FROM games WHERE id=?'+(' FOR UPDATE' if USE_PG else ''),(g['id'],)).fetchone()
     if current['status']!='playing' or current['round_no']!=g['round_no'] or current['image_run']!=g['image_run']:return self.J({'error':'stale_round'},409)
+    if round_expired(current):return self.J({'error':'round_expired'},409)
     ps=_players(c,g['id']);g=current
     if not any(p['id']==me['id'] and p['active'] for p in ps):return self.J({'error':'invalid_player'},403)
     if USE_PG:c.execute('INSERT INTO guesses(game_id,round_no,player_id,guess) VALUES(?,?,?,?) ON CONFLICT(game_id,round_no,player_id) DO NOTHING',(g['id'],g['round_no'],me['id'],guess))
@@ -1361,7 +1386,7 @@ class H(BaseHTTPRequestHandler):
       cur=c.execute('INSERT OR IGNORE INTO round_scores(game_id,round_no,created) VALUES(?,?,?)',(g['id'],g['round_no'],now()));claimed=True if getattr(cur,'rowcount',0)==1 else None
      if claimed:
       for r in rows:
-       if r['player_id'] in active_ids and r['guess']==(other_label(game_language(g)) if str(g['answer']).startswith('OTHER::') else g['answer']):c.execute('UPDATE players SET score=score+1 WHERE id=?',(r['player_id'],))
+       if r['player_id'] in active_ids and r['guess']==(other_label(game_language(g)) if str(g['answer']).startswith('OTHER::') else g['answer']):c.execute('UPDATE players SET score=score+? WHERE id=?',(round_points(g),r['player_id']))
    fresh=players(g['id'])
    return self.J({'ok':True,'scores':{x['name']:x['score'] for x in fresh}})
   if act=='matchanswer' and g['access_kind']=='crazygames':return self.J({'error':'custom_answers_disabled_on_crazygames'},403)
@@ -1388,11 +1413,15 @@ class H(BaseHTTPRequestHandler):
     else:c.execute("UPDATE games SET round_no=?,answer='',memory=? WHERE id=?",(rn,json.dumps(mm,ensure_ascii=False),g['id']))
    return self.J({'ok':True,'skipped':True})
   if act=='next':
+   expired=round_expired(g)
+   with cn() as c:
+    saved=c.execute('SELECT player_id,guess FROM guesses WHERE game_id=? AND round_no=?',(g['id'],g['round_no'])).fetchall()
+   ensure_round_score(g,ps,{r['player_id']:r['guess'] for r in saved},sub)
    with cn() as c:
     gs=c.execute('SELECT player_id,guess FROM guesses WHERE game_id=? AND round_no=?',(g['id'],g['round_no'])).fetchall()
     active_ids={x['id'] for x in ps if int(x['active'] if x['active'] is not None else 1)==1}
     need=len([x for x in ps if sub and x['id']!=sub['id'] and x['id'] in active_ids])
-    if not g['answer'] or len([r for r in gs if r['player_id'] in active_ids])<need:return self.J({'error':'not_ready'},409)
+    if not expired and (not g['answer'] or len([r for r in gs if r['player_id'] in active_ids])<need):return self.J({'error':'not_ready'},409)
     analytics.record(c,'round_completed',g['owner_key'] or g['host'],g['id'],{'round':int(g['round_no'])+1,'players':len(active_ids)})
     clean_answer=(str(g['answer'])[7:] if str(g['answer']).startswith('OTHER::') else g['answer']);mm=mem(g);mm.append({'round':g['round_no'],'subject':sub['name'],'question':text,'question_key':round_question_key(g,ps,text),'answer':clean_answer,'type':typ,'correct_guesser_ids':[r['player_id'] for r in gs if r['guess']==(other_label(game_language(g)) if str(g['answer']).startswith('OTHER::') else g['answer'])]});rn=int(g['round_no'])+1
     c.execute('DELETE FROM players WHERE game_id=? AND active=0',(g['id'],))

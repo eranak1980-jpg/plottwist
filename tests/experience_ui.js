@@ -13,7 +13,7 @@ w.AbortController=AbortController;
 class AudioContext{constructor(){this.currentTime=0;this.state='running'}resume(){this.state='running';return Promise.resolve()}suspend(){this.state='suspended';return Promise.resolve()}createOscillator(){return {frequency:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){},start(){notes++},stop(){stops++},disconnect(){}}}createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){},disconnect(){}}}}
 w.AudioContext=AudioContext;
 function script(source){const el=w.document.createElement('script');el.textContent=source;w.document.body.appendChild(el)}
-script(inline);script(fs.readFileSync('static/companion-copy.js','utf8'));script(fs.readFileSync('static/mascot.js','utf8'));script(fs.readFileSync('static/experience.js','utf8'));
+script(inline);script(fs.readFileSync('static/round-features.js','utf8'));script(fs.readFileSync('static/companion-copy.js','utf8'));script(fs.readFileSync('static/mascot.js','utf8'));script(fs.readFileSync('static/experience.js','utf8'));
 function data(round=0){return {code:'TEST1',image_run:1,round,total:8,status:'playing',is_host:true,players:[{id:1,name:'ערן',gender:'male',score:1,active:true,connected:true},{id:2,name:'אבי',score:1,active:true,connected:true}],me:{id:1,score:1,has_photo:false},subject:{id:1,name:'ערן',has_photo:false},topics:[],topics_display:[],spice:1,rounds:8,mode:'duo',language:'he',options:['כן','לא'],question:'בדיקה',answer:'כן',reveal:false,all_guesses:[],waiting_for:[],tiebreak:{},winner_ids:[1,2],history:[],hero_eligible:false,hero_status:'idle',ai_images_ready:false};}
 const $=id=>w.document.getElementById(id);
 (async()=>{
@@ -83,5 +83,10 @@ const $=id=>w.document.getElementById(id);
  // Production boot recovers the same session, including when a different room was last active.
  assert(!inline.includes('if(e.persisted)location.reload()'),'bfcache must not force navigation');
  assert.equal(errors.length,0,errors.join('\n'));
+ const finish={...data(),status:'finished',players:[{id:1,name:'A',score:9,avatar:'🦊',active:true},{id:2,name:'B',score:6,avatar:'🐼',active:true},{id:3,name:'C',score:3,avatar:'🐸',active:true}]};
+ w.renderFinalPodium(finish);assert(!$('finalPodium').hidden);assert.equal($('finalPodium').children.length,3);assert($('finalPodium').children[1].textContent.includes('A'));assert($('finalPodium').textContent.includes('🦊'));
+ w.renderFinalPodium({...finish,players:finish.players.slice(0,2)});assert.equal($('finalPodium').children.length,2);
+ w.renderFinalPodium({...finish,players:finish.players.map(p=>({...p,score:4}))});assert.equal($('finalPodium').children.length,1,'ties share one podium position');
+ w.renderFinalPodium({...finish,status:'lobby'});assert($('finalPodium').hidden);
  console.log('DOM_SCORE_DOCK_FOUR_ROUNDS_QUIET_REVEAL_NEXT_MUTE_AUDIO_LINES_TIES_HOST_ONLY_OK');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close());

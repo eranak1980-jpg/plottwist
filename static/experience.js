@@ -235,13 +235,13 @@
   const guideCopy={
     he:['לפני שמתחילים — איך משחקים?','הבנתי, בואו ניצור משחק','איך משחקים?',[
       'בכל סיבוב שחקן עונה בסוד, והאחרים מנחשים מה בחר.',
-      'כל ניחוש נכון מזכה בנקודה. הניקוד זמין בתחתית המסך.',
+      '30 שניות לשאלה. ניחוש נכון שווה נקודה; כל שאלה חמישית היא בונוס של 3 נקודות.',
       'תמונות AI הן תוספת לבחירה. אפשר להמשיך בלי לחכות לתמונה.',
       'המארח בוחר נושאים ורמת חריפות, ומשתף לינק להזמנת השחקנים.'
     ],'רוצים ערב למבוגרים? בהגדרות יש אפשרויות 18+ לדייטים, משיכה ואינטימיות. הן נפתחות לבחירה, והמשחק מתחיל רק לאחר אישור גיל והסכמה מכל המשתתפים. במצב משפחה האפשרויות מוסתרות.','דייטים, משיכה ואינטימיות — לבחירה ובהסכמת כל המשתתפים.'],
     en:['Before we play — the basics','Got it, let’s create a game','How to play',[
       'Each round, one player answers secretly. Everyone else guesses their choice.',
-      'Each correct guess earns a point. Scores are available at the bottom.',
+      '30 seconds per question. Correct guesses earn 1 point; every fifth question earns 3.',
       'AI images are optional. You can continue without waiting for an image.',
       'The host picks topics and boldness, then shares an invitation link.'
     ],'Want an adults-only evening? Settings include optional 18+ dating, attraction and intimacy topics. Every player must confirm their age and consent before play. These options are hidden in family mode.','Dating, attraction and intimacy — optional, with everyone’s consent.'],
@@ -442,7 +442,7 @@
     if(d.reveal){
       el('next').classList.toggle('hidden',!d.is_host);
       const guesses=d.all_guesses||[];el('guessBoard').classList.toggle('hidden',!guesses.length);
-      el('guessRows').innerHTML=guesses.map(g=>'<div class="guessRow emphasizedGuess">'+(g.photo_url?'<img class="avatar" src="'+safe(g.photo_url)+'">':'<div class="avatarFallback">'+safe(String(g.name||'?').charAt(0))+'</div>')+'<div class="guessStatement"><span><b>'+playerLabel(g)+'</b> '+safe(F().guessed)+'</span><strong class="guessChoice">'+safe(g.guess)+'</strong></div><span class="guessResult '+(g.correct?'good':'bad')+'">'+(g.correct?'✓ +1':'✕')+'</span></div>').join('');
+      el('guessRows').innerHTML=guesses.map(g=>'<div class="guessRow emphasizedGuess">'+(g.photo_url?'<img class="avatar" src="'+safe(g.photo_url)+'">':'<div class="avatarFallback">'+safe(g.avatar||'😎')+'</div>')+'<div class="guessStatement"><span><b>'+playerLabel(g)+'</b> '+safe(F().guessed)+'</span><strong class="guessChoice">'+safe(g.guess)+'</strong></div><span class="guessResult '+(g.correct?'good':'bad')+'">'+(g.correct?'✓ +'+(d.round_points||1):'✕')+'</span></div>').join('');
     }
     el('savedPhotoLabel').textContent=F().photoReady;el('replacePhotoBtn').textContent=F().replace;
     if(d.status==='finished'&&d.is_host&&!document.body.classList.contains('finalImagePending'))el('replayBtn').textContent='↻ '+F().keep;
