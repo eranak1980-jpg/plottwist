@@ -58,7 +58,7 @@
   function unlock(){if(window.mipoPlatformMuted)return;activated=true;try{const A=window.AudioContext||window.webkitAudioContext;if(enabled&&A){context ||= new A();if(context.state!=='running')context.resume().catch(()=>{});}}catch(_){}}
   function sound(kind){
     if(window.mipoPlatformMuted||!enabled||!activated||document.hidden)return;
-    if(Date.now()<busyUntil){
+    if(kind!=='countdown'&&Date.now()<busyUntil){
       // A fast save/reveal must not lose its voice just because the tap is still playing.
       if(kind!=='tap'){clearTimeout(pendingSound);const epoch=audioEpoch;pendingSound=setTimeout(()=>{if(epoch===audioEpoch)sound(kind)},busyUntil-Date.now()+20)}
       return;
@@ -83,7 +83,7 @@
         window.speechSynthesis.cancel();window.speechSynthesis.speak(utterance);
         busyUntil=Date.now()+900;return;
       }
-      const melodies={tap:[560],saved:[660,880],next:[440,600],ready:[523,659,784],win:[523,659,784,1046]};
+      const melodies={countdown:[880],tap:[560],saved:[660,880],next:[440,600],ready:[523,659,784],win:[523,659,784,1046]};
       const voice={
         hum:[[300,350,.24],[350,270,.18]],peek:[[420,690,.12],[560,340,.16]],oops:[[510,260,.32]],wow:[[300,740,.24],[740,440,.14]],tie:[[360,520,.15],[520,360,.20]],taDa:[[420,560,.12],[590,830,.30]],
         snicker:[[560,430,.07],[510,390,.07],[590,450,.10]],wink:[[760,1080,.07],[520,820,.08]],mischief:[[280,460,.10],[540,330,.10],[390,720,.09]],hmm:[[270,320,.20],[320,280,.22]],gasp:[[380,940,.12],[940,670,.14]]
@@ -102,6 +102,7 @@
       busyUntil=Date.now()+(start-context.currentTime)*1000;
     }catch(_){/* Sound never blocks play. */}
   }
+  window.addEventListener('mipo:countdown',()=>sound('countdown'));
   let voiceBag=[],lastVoice='';
   function variedSound(pool){
     if(!pool.length)return;
