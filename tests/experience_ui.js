@@ -88,5 +88,14 @@ const $=id=>w.document.getElementById(id);
  w.renderFinalPodium({...finish,players:finish.players.slice(0,2)});assert.equal($('finalPodium').children.length,2);
  w.renderFinalPodium({...finish,players:finish.players.map(p=>({...p,score:4}))});assert.equal($('finalPodium').children.length,1,'ties share one podium position');
  w.renderFinalPodium({...finish,status:'lobby'});assert($('finalPodium').hidden);
+ if($('soundToggle').getAttribute('aria-pressed')!=='true')$('soundToggle').click();
+ w.renderRoundFeatures({...data(),deadline:30,server_time:0});
+ w.eval('roundClockEnd=performance.now()+9000');w.updateRoundClock();assert.equal($('roundClock').style.fontSize,'40px');
+ let beforeBeeps=notes;
+ for(const sec of [3,2,1]){w.eval('roundClockEnd=performance.now()+'+(sec*1000-100));w.updateRoundClock();w.updateRoundClock()}
+ assert.equal(notes-beforeBeeps,3,'one beep per final second, no repeats on timer ticks');assert.equal($('roundClock').style.fontSize,'56px');
+ w.renderRoundFeatures({...data(),reveal:true});beforeBeeps=notes;w.updateRoundClock();assert.equal(notes,beforeBeeps,'reveal stops countdown audio');
+ $('soundToggle').click();w.renderRoundFeatures({...data(9),deadline:2,server_time:0});assert.equal(notes,beforeBeeps,'mute suppresses countdown');
+ $('soundToggle').click();w.mipoPlatformMuted=true;beforeBeeps=notes;w.renderRoundFeatures({...data(10),deadline:2,server_time:0});assert.equal(notes,beforeBeeps,'platform mute suppresses countdown');
  console.log('DOM_SCORE_DOCK_FOUR_ROUNDS_QUIET_REVEAL_NEXT_MUTE_AUDIO_LINES_TIES_HOST_ONLY_OK');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close());

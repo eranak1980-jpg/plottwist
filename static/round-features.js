@@ -1,7 +1,9 @@
 /* One shared server deadline; refreshing never resets the question. */
-let roundClockEnd=0,roundClockRevealed=true;
+let roundClockEnd=0,roundClockRevealed=true,roundClockKey="",roundClockBeeps=new Set();
 function renderRoundFeatures(d){
  renderFinalPodium(d);
+ const clockKey=d.code+":"+d.image_run+":"+d.round;
+ if(clockKey!==roundClockKey){roundClockKey=clockKey;roundClockBeeps.clear()}
  let bar=document.getElementById('roundClock');
  if(!bar){bar=document.createElement('div');bar.id='roundClock';bar.style.cssText='padding:12px;border-radius:16px;background:#eee5ff;color:#4b247d;font-weight:800;text-align:center;margin-bottom:12px';document.getElementById('questionCard').prepend(bar)}
  roundClockEnd=performance.now()+Math.max(0,((d.deadline||0)-(d.server_time||0))*1000);roundClockRevealed=d.reveal||d.status!=='playing';
@@ -16,7 +18,18 @@ function renderRoundFeatures(d){
  let badge=document.getElementById('subjectAvatar');if(!badge){badge=document.createElement('div');badge.id='subjectAvatar';badge.style.cssText='text-align:center;font-size:64px';document.getElementById('subjectPhoto').after(badge)}
  badge.hidden=d.status!=='playing'||!d.subject||!!d.subject.photo_url;badge.textContent=d.subject?.avatar||'😎';
 }
-function updateRoundClock(){const bar=document.getElementById('roundClock');if(!bar||roundClockRevealed)return;const secs=Math.max(0,Math.ceil((roundClockEnd-performance.now())/1000));const points=Number(bar.dataset.points);bar.textContent=(points>1?(uiLang==='he'?'⭐ שאלת בונוס · 3 נקודות · ':'⭐ Bonus · 3 points · '):'')+'⏱ '+secs+(uiLang==='he'?' שניות':' seconds');if(!secs)document.querySelectorAll('#choices button,#customAnswer button').forEach(b=>b.disabled=true)}
+function updateRoundClock(){
+ const bar=document.getElementById('roundClock');if(!bar||roundClockRevealed)return;
+ const secs=Math.max(0,Math.ceil((roundClockEnd-performance.now())/1000));const points=Number(bar.dataset.points);
+ bar.style.fontSize=secs<=3?'56px':secs<=10?'40px':'20px';
+ bar.style.background=secs<=3?'#ffe3e3':'#eee5ff';bar.style.color=secs<=3?'#a31832':'#4b247d';
+ bar.style.lineHeight='1.2';bar.style.fontVariantNumeric='tabular-nums';
+ bar.innerHTML=(points>1?'<span style="display:block;font-size:16px;margin-bottom:6px">'+(uiLang==='he'?'⭐ שאלת בונוס · 3 נקודות':'⭐ Bonus · 3 points')+'</span>':'')+'<span>⏱ '+secs+'</span><span style="font-size:16px;margin-inline-start:8px">'+(uiLang==='he'?'שניות':'seconds')+'</span>';
+ if(secs>=1&&secs<=3&&!roundClockBeeps.has(secs)){
+  roundClockBeeps.add(secs);window.dispatchEvent(new CustomEvent('mipo:countdown',{detail:{seconds:secs}}));
+ }
+ if(!secs)document.querySelectorAll('#choices button,#customAnswer button').forEach(b=>b.disabled=true);
+}
 setInterval(updateRoundClock,200);
 function renderFinalPodium(d){
  let podium=document.getElementById('finalPodium');

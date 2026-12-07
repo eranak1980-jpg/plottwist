@@ -19,6 +19,30 @@ ROOM_TRAITS = [
  ('offended', 'נעלב הכי מהר', 'the most easily offended'),
  ('honest', 'הכי ישיר', 'the most direct'),
  ('organizer', 'הכי טוב בארגון תוכניות', 'the best at organizing plans'),
+ ('optimistic', 'הכי אופטימי', 'the most optimistic'),
+ ('patient', 'הכי סבלני', 'the most patient'),
+ ('curious', 'הכי סקרן', 'the most curious'),
+ ('creative', 'הכי יצירתי', 'the most creative'),
+ ('spontaneous', 'הכי ספונטני', 'the most spontaneous'),
+ ('calm', 'הכי רגוע בזמן לחץ', 'the calmest under pressure'),
+ ('listener', 'הכי טוב בלהקשיב', 'the best listener'),
+ ('encouraging', 'הכי מפרגן להצלחות של אחרים', 'the most encouraging when others succeed'),
+ ('adventurous', 'הכי הרפתקן', 'the most adventurous'),
+ ('dancing', 'הכי אוהב לרקוד', 'the biggest fan of dancing'),
+ ('cooking', 'הכי טוב בבישול', 'the best cook'),
+ ('tech', 'הכי טוב בפתרון תקלות בטלפון', 'the best at fixing phone problems'),
+ ('singing', 'הכי אוהב לשיר בקול', 'the biggest fan of singing out loud'),
+ ('photos', 'מצלם הכי הרבה תמונות', 'the one who takes the most photos'),
+ ('bargain', 'הכי טוב בלמצוא מבצעים', 'the best at finding bargains'),
+ ('sleepy', 'הכי נוטה להירדם מול סרט', 'the most likely to fall asleep during a movie'),
+ ('snacks', 'הכי אוהב לנשנש בלילה', 'the biggest late-night snacker'),
+ ('packing_light', 'הכי טוב בלארוז מעט לחופשה', 'the best at packing light for a trip'),
+ ('remember_dates', 'הכי טוב בלזכור ימי הולדת', 'the best at remembering birthdays'),
+ ('animal_friend', 'הכי אוהב בעלי חיים', 'the biggest animal lover'),
+ ('board_games', 'הכי אוהב משחקי קופסה', 'the biggest board-game fan'),
+ ('early_riser', 'הכי אוהב לקום מוקדם', 'the biggest early bird'),
+ ('surprises', 'הכי טוב בלתכנן הפתעות', 'the best at planning surprises'),
+ ('new_friends', 'הכי טוב בלהתחבר לאנשים חדשים', 'the best at making new friends'),
 ]
 
 def personality_pack(language, group):
@@ -50,7 +74,7 @@ def personality_pack(language, group):
 
 def room_pack(language='he', context=''):
  if language == 'he':
-  pack=personality_pack(language,True)
+  pack=personality_pack(language,True)[:16]
   pack += [
    ('room','למי בחבורה {s} היה נותן לנהל לו את החיים לשבוע?',[]),
    ('room','למי בחבורה {s} היה מתקשר ראשון כשהוא צריך עזרה?',[]),
@@ -63,7 +87,7 @@ def room_pack(language='he', context=''):
    ('room','מי לדעת {s} תמיד חייב להגיד את המילה האחרונה?',[]),
   ]
  elif language == 'en':
-  pack=personality_pack(language,True)
+  pack=personality_pack(language,True)[:16]
   pack += [
    ('room','Who would {s} trust to manage their life for a week?',[]),
    ('room','Who would {s} call first when they need help?',[]),
@@ -76,6 +100,8 @@ def room_pack(language='he', context=''):
    ('room','Who does {s} think always needs to have the last word?',[]),
   ]
  else:return []
+ # Preserve the original 25 canonical positions across content updates.
+ pack += personality_pack(language,True)[16:]
  if any(w in str(context).casefold() for w in ('family','משפחה','ילדים','children')):
   pack=[q for q in pack if 'דייט' not in q[1] and 'date for' not in q[1]]
  return pack
@@ -216,7 +242,7 @@ def content_profile(text):
  for language in ('he','en'):
   for i,q in enumerate(room_pack(language)):
    pattern=re.escape(_norm(q[1])).replace(r'\{s\}',r'.+?')
-   if re.fullmatch(pattern,normalized):return ('crew',1 if i in (0,1,2,3,5,6,15) else 2 if i in (4,7,9,11,16,17) else 3)
+   if re.fullmatch(pattern,normalized):return ('crew',1 if i>=25 or i in (0,1,2,3,5,6,15) else 2 if i in (4,7,9,11,16,17) else 3)
  if re.search(r'(אינטימ|סקס|משיכה|דייט|dating|sex|intimacy|attraction)',text,re.I):return ('dating',3)
  for category,pattern in [('messages',r'הודע|וואטסאפ|message|text|chat'),('money',r'כסף|חשבון|קנה|קונה|money|bill|buy|spend'),('food',r'מסעד|ארוח|אוכל|food|dinner|restaurant'),('plans',r'תוכנית|חופשה|טיול|plans|holiday|trip'),('trust',r'סוד|סומך|secret|trust')]:
   if re.search(pattern,text,re.I):return category,2
