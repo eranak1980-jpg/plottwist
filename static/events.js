@@ -20,6 +20,7 @@
  [dir=rtl] #chatMessages{direction:rtl}
  #game.loadingRoom>:not(#roomLoading):not(#connectionNote),#game:not(.loadingRoom) #roomLoading{display:none!important}
  #roomLoading,#roomFacts,#shareFeedback:not(:empty){text-align:center;padding:12px;color:#52269c;background:#f5efff;border-radius:15px;font-weight:700}
+ #inviteCard #shareFeedback:not(:empty){color:#194d34;background:#e4f8eb;border:1px solid #87ca9f;font-size:17px;margin:8px 0;line-height:1.5;scroll-margin-block:12px}
  #manualCode{font:800 1.35rem monospace;letter-spacing:.09em}
  #roomDuration{font-size:.9rem;margin-block-start:4px}
  #roomLoading:before{content:'';display:inline-block;width:1em;height:1em;border:3px solid #d1c4ee;border-top-color:#6031b9;border-radius:50%;animation:mipoLoad .85s linear infinite;margin-inline-end:.6em}
@@ -134,18 +135,37 @@
  if(!crazygamesMode){
   const status=add('div','shareFeedback',el('inviteCard'));
   status.setAttribute('role','status');
+  const inviteButton=el('inviteCard').querySelector('button');
+  inviteButton.after(status);
+  status.setAttribute('aria-live','polite');
   const fallback=el('inviteCard').querySelector('.inviteFallback'),input=fallback.querySelector('input');
-  function feedback(msg){status.textContent=msg;toast(msg)}
+  function feedback(msg){
+   status.textContent=msg;toast(msg);
+   if(status.getBoundingClientRect().bottom>innerHeight)status.scrollIntoView({block:'nearest'})
+  }
   async function copyInvite(){
-   try{await navigator.clipboard.writeText(input.value);feedback(tr('הקישור הועתק','Link copied'))}
-   catch{input.focus();input.select();feedback(tr('הקישור מסומן להעתקה ידנית','Select and copy the link'))}
+   let copied=false;
+   try{await navigator.clipboard.writeText(input.value);copied=true}
+   catch{
+    input.focus({preventScroll:true});input.select();input.setSelectionRange(0,input.value.length);
+    try{copied=document.execCommand('copy')}catch{}
+   }
+   if(copied){
+    input.blur();
+    feedback(tr('הקישור הועתק','Link copied'))
+   }else{
+    feedback(tr('הקישור מסומן להעתקה ידנית','Select and copy the link'));
+    input.scrollIntoView({block:'nearest'})
+   }
   }
   fallback.querySelector('button').onclick=copyInvite;
   window.share=async()=>{
    const url=location.origin+'/?code='+encodeURIComponent(s.code);
+   const payload={title:'MIPO',text:copy.share_text||'Play MIPO',url};
    if(navigator.share)try{
+    if(navigator.canShare&&!navigator.canShare(payload))throw Error('unsupported');
     feedback(tr('פתיחת שיתוף…','Opening share…'));
-    await navigator.share({title:'MIPO',text:copy.share_text||'Play MIPO',url});
+    await navigator.share(payload);
     return feedback(tr('השיתוף הושלם','Shared'))
    }catch(e){if(e.name==='AbortError'){status.textContent='';return}}
    input.value=url;input.dir='ltr';
@@ -299,6 +319,8 @@
  }
  if(el('scoreDock'))el('play').after(el('scoreDock'));
  if(el('gameChat'))el('game').append(el('gameChat'));
+ // Keep a stable reference when rebuilding awards after a reconnect or score update.
+ const replay=el('replayBtn');
  const render=window.render;
  window.render=function(d){
   render(d);lobbyHelp(d);
@@ -314,7 +336,7 @@
   const lines=standings(d.players);awards.replaceChildren();
   if(d.speed_ranked&&d.players.filter(x=>d.players[0].score===x.score).length>1)
    add('small','tieNote',awards).textContent=tr('שוויון בנקודות הוכרע לפי מהירות התשובות. בשוויון מוחלט קובע סדר ההצטרפות.','Ties use response speed, then join order.');
-  if(d.is_host)awards.append(el('replayBtn'));
+  if(d.is_host&&replay)awards.append(replay);
   lines.forEach(line=>add('p','',awards).textContent=line);
   if(!crazygamesMode){
    const b=add('button','sendResults',awards);b.textContent=tr('שיתוף התוצאות בוואטסאפ','Share results on WhatsApp');
