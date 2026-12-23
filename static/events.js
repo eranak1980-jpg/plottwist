@@ -21,6 +21,11 @@
  #game.loadingRoom>:not(#roomLoading):not(#connectionNote),#game:not(.loadingRoom) #roomLoading{display:none!important}
  #roomLoading,#roomFacts,#shareFeedback:not(:empty){text-align:center;padding:12px;color:#52269c;background:#f5efff;border-radius:15px;font-weight:700}
  #inviteCard #shareFeedback:not(:empty){color:#194d34;background:#e4f8eb;border:1px solid #87ca9f;font-size:17px;margin:8px 0;line-height:1.5;scroll-margin-block:12px}
+ #inviteCard .inviteFallback a{background:#126443;color:white;font-weight:700;justify-content:center;flex:1 1 auto;min-height:46px;border-radius:14px}
+ #inviteCard .inviteFallback button{width:auto;flex:0 1 auto;margin:0}
+ #inviteCard .inviteFallback input{min-width:0}
+ #vibe,#inviteCard p,#homeSub,#homeHow,#introFacts{line-height:1.55;text-wrap:balance}
+ @media(max-width:480px){#vibe,#inviteCard p{font-size:clamp(14px,3.85vw,16px)}#inviteCard{padding-inline:14px}}
  #manualCode{font:800 1.35rem monospace;letter-spacing:.09em}
  #roomDuration{font-size:.9rem;margin-block-start:4px}
  #roomLoading:before{content:'';display:inline-block;width:1em;height:1em;border:3px solid #d1c4ee;border-top-color:#6031b9;border-radius:50%;animation:mipoLoad .85s linear infinite;margin-inline-end:.6em}
@@ -152,7 +157,9 @@
    }
    if(copied){
     input.blur();
-    feedback(tr('הקישור הועתק','Link copied'))
+    feedback(tr('הקישור הועתק','Link copied'));
+    const wa=fallback.querySelector('a');
+    if(wa.getBoundingClientRect().bottom>innerHeight)wa.scrollIntoView({block:'nearest'})
    }else{
     feedback(tr('הקישור מסומן להעתקה ידנית','Select and copy the link'));
     input.scrollIntoView({block:'nearest'})
@@ -162,16 +169,26 @@
   window.share=async()=>{
    const url=location.origin+'/?code='+encodeURIComponent(s.code);
    const payload={title:'MIPO',text:copy.share_text||'Play MIPO',url};
+   const whatsapp=fallback.querySelector('a');
+   function options(){
+    input.value=url;input.dir='ltr';
+    whatsapp.href='https://wa.me/?text='+encodeURIComponent(payload.text+' '+url);
+    whatsapp.textContent=tr('שיתוף בוואטסאפ','Share on WhatsApp');
+    fallback.querySelector('button').textContent=tr('העתקה','Copy');
+    fallback.classList.remove('hidden')
+   }
    if(navigator.share)try{
     if(navigator.canShare&&!navigator.canShare(payload))throw Error('unsupported');
     feedback(tr('פתיחת שיתוף…','Opening share…'));
     await navigator.share(payload);
     return feedback(tr('השיתוף הושלם','Shared'))
-   }catch(e){if(e.name==='AbortError'){status.textContent='';return}}
-   input.value=url;input.dir='ltr';
-   fallback.querySelector('a').href='https://wa.me/?text='+encodeURIComponent((copy.share_text||'Play MIPO')+' '+url);
-   fallback.querySelector('button').textContent=tr('העתקה','Copy');
-   fallback.classList.remove('hidden');
+   }catch(e){
+    if(e.name==='AbortError'){
+     options();feedback(tr('השיתוף בוטל. אפשר לשתף בוואטסאפ או להעתיק את הקישור','Sharing canceled. Use WhatsApp or copy the link'));
+     return
+    }
+   }
+   options();
    feedback(tr('מעתיקים את הקישור…','Copying link…'));
    await copyInvite()
   };
@@ -324,6 +341,10 @@
  const render=window.render;
  window.render=function(d){
   render(d);lobbyHelp(d);
+  if(uiLang==='he'){
+   const vibe=el('vibe');
+   vibe.textContent=vibe.textContent.split(' · ').map(t=>t.replaceAll(' ','\u00a0')).join(' · ')
+  }
   const chat=el('gameChat'),parent=el(d.status==='finished'?'finish':'game');
   if(chat&&chat.parentNode!==parent)parent.append(chat);
   brand.hidden=!d.event_logo;if(d.event_logo&&brand.getAttribute('src')!==d.event_logo)brand.src=d.event_logo;
