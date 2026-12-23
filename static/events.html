@@ -19,9 +19,14 @@ button,.cta{display:inline-block;background:#6431b8;color:white;font-weight:700;
 form{margin-top:18px}label{font-weight:600}input{margin-top:5px}input[type=checkbox]{width:20px;height:20px;vertical-align:middle}
 #result{color:#452484;font-weight:700}footer{text-align:center;font-size:16px}
 @media(max-width:620px){.grid{grid-template-columns:1fr}.preview{grid-template-columns:1fr}figure:first-child img{max-width:190px}figure{text-align:center}header img{width:26%}}
+.grid>*{min-width:0}form :is(input:not([type=checkbox]),textarea,select){display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;font-size:16px}
+input[type=date]{appearance:none;-webkit-appearance:none;min-height:48px;line-height:1.4}input::-webkit-date-and-time-value{text-align:start;min-width:0}
+select,textarea{background:white;border:1px solid #c9bddb;color:inherit;border-radius:14px;font:inherit;padding:12px;margin:5px 0 12px}
+#estimate{color:#542797;font-weight:700}footer a{display:inline-block;padding-block:6px}footer a[href*="wa.me"]{background:#146448;color:white;border-radius:20px;padding:8px 16px;margin:6px}
+nav img{height:auto}
 </style>
 <main>
-<nav><a href="/?new=1"><img width="102" src="/static/branding/mipo-logo.png" alt="MIPO"></a><a id="lang" href="?lang=en">English</a></nav>
+<nav><a href="/?new=1"><img width="102" src="/static/branding/mipo-clear.png" alt="MIPO"></a><a id="lang" href="?lang=en">English</a></nav>
 <header><img src="/static/mascot/celebrate.webp" alt=""><b>MIPO / LIVE</b>
 <h1 data-en="Who really knows your crew?">מי באמת מכיר את החבורה?</h1>
 <p data-en="A game for team socials, birthdays, bachelor and bachelorette parties and family gatherings. Each player picks a secret answer. Everyone else guesses, then you reveal it together.">משחק לגיבוש, ימי הולדת, מסיבות רווקים ורווקות ומפגשים משפחתיים. בכל סיבוב מישהו בוחר תשובה בסוד, כולם מנחשים ואז מגלים יחד מי צדק.</p>
@@ -32,8 +37,8 @@ form{margin-top:18px}label{font-weight:600}input{margin-top:5px}input[type=check
 <article><h2 data-en="More than 24 participants">מעל 24 משתתפים</h2><strong data-en="Custom quote">הצעה אישית</strong>
 <p data-en="Up to 48 people can play in one room. Tell us the group size and date so we can confirm capacity and pricing.">עד 48 משתתפים יכולים לשחק בחדר אחד. שלחו את גודל הקבוצה ואת התאריך כדי שנוכל לבדוק התאמה ומחיר.</p></article></div>
 <section><h2 data-en="One link, everyone plays">קישור אחד וכולם במשחק</h2>
-<p data-en="We send a link. Your host runs the game remotely or in the room. Players use their phones to join by link or QR code, without an account or payment. A typical 18-round game takes about 10–15 minutes, with up to 30 seconds per question.">אנחנו שולחים קישור. המנחה מטעמכם מנהל את המשחק, והמשתתפים מצטרפים מהטלפון בקישור או בסריקת QR, בלי הרשמה או תשלום. משחק של 18 סיבובים אורך בדרך כלל 10–15 דקות, עם עד 30 שניות לשאלה.</p>
-<div class="preview"><figure><img src="/static/event-host.jpg" alt="MIPO host"><figcaption data-en="Host controls">מסך המנחה</figcaption></figure><figure><img src="/static/event-screen.jpg" alt="MIPO projector"><figcaption data-en="Live projector view · example game in Hebrew">מסך ההקרנה במהלך משחק לדוגמה</figcaption></figure></div>
+<p data-en="We send a link. Your host runs the game remotely or in the room. Players use their phones to join by link or QR code, without an account or payment. A typical 18-round game takes about 10–15 minutes, with up to 15 seconds per question.">אנחנו שולחים קישור. המנחה מטעמכם מנהל את המשחק, והמשתתפים מצטרפים מהטלפון בקישור או בסריקת QR, בלי הרשמה או תשלום. משחק של 18 סיבובים אורך בדרך כלל 10 עד 15 דקות, עם עד 15 שניות לשאלה.</p>
+<div class="preview"><figure><img src="/static/event-host.jpg" alt="MIPO"><figcaption data-en="Sample game question">שאלה לדוגמה במשחק</figcaption></figure><figure><img src="/static/event-screen.jpg" alt="MIPO projector"><figcaption data-en="Live projector view · example game in Hebrew">מסך ההקרנה במהלך משחק לדוגמה</figcaption></figure></div>
 </section>
 <section><h2 data-en="Common questions">שאלות נפוצות</h2>
 <details open><summary data-en="What is the cancellation policy?">מה מדיניות הביטול?</summary><p data-en="Cancel at least seven days before the event for a full refund. Contact us for rescheduling or later cancellations.">בביטול לפחות 7 ימים לפני האירוע יינתן החזר מלא. לבירור על דחייה או ביטול מאוחר יותר אפשר לפנות אלינו.</p></details>
@@ -50,9 +55,12 @@ form{margin-top:18px}label{font-weight:600}input{margin-top:5px}input[type=check
 <label><span data-en="Event date">תאריך האירוע</span><input type="date" name="date" required></label>
 <label><span data-en="Participants">מספר משתתפים</span><input type="number" name="participants" min="2" max="10000" required></label></div>
 <input name="website" hidden tabindex="-1" autocomplete="off">
+<label><span data-en="Event type">סוג האירוע</span><select name="kind"><option value="other" data-en="Other / undecided">אחר או טרם נקבע</option><option value="team" data-en="Company / team building">חברה או גיבוש</option><option value="birthday" data-en="Birthday">יום הולדת</option><option value="party" data-en="Bachelor / bachelorette party">מסיבת רווקים או רווקות</option><option value="family" data-en="Family">משפחה</option></select></label>
+<label><span data-en="Notes (optional)">הערות (לא חובה)</span><textarea name="notes" rows="3" maxlength="600"></textarea></label>
+<p id="estimate" aria-live="polite"></p>
 <small><label><input type="checkbox" name="contact" required> <span data-en="I agree to MIPO using these details to respond to my request.">אני מסכים/ה לשימוש בפרטים לצורך מענה לפנייה.</span></label></small>
 <button data-en="Send request">שליחת פנייה</button></form><p role="status" id="result" tabindex="-1"></p></section>
-<footer>MIPO · <span data-en="Eran Akiva Digital">ערן עקיבא דיגיטל</span> · <a href="mailto:eranakiva.ugc@gmail.com">eranakiva.ugc@gmail.com</a><br>
+<footer>MIPO · <span data-en="Eran Akiva Digital">ערן עקיבא דיגיטל</span> · <span data-en="VAT-exempt business">עוסק פטור · אין תוספת מע״מ</span><br><a dir="ltr" href="tel:+972608537090">060-8537090</a> <a href="https://wa.me/972608537090" data-en="Chat on WhatsApp">שליחת הודעה בוואטסאפ</a><br> <a href="mailto:eranakiva.ugc@gmail.com">eranakiva.ugc@gmail.com</a><br>
 <a href="/privacy" data-en="Privacy">מדיניות פרטיות</a> · <a href="/terms" data-en="Terms">תנאי שימוש</a> · <a href="/?new=1" data-en="Play for free">למשחק החינמי</a></footer></main>
 <script>
 const lang=new URLSearchParams(location.search).get('lang');
@@ -63,6 +71,14 @@ if(en){
  document.querySelectorAll('[data-en]').forEach(n=>n.textContent=n.dataset.en)
 }
 const form=document.forms[0],out=document.querySelector('#result'),btn=form.querySelector('button');
+for(const link of document.querySelectorAll('footer a[href^="/terms"],footer a[href^="/privacy"]'))link.search=en?'?lang=en':'?lang=he';
+const count=form.elements.participants;
+function estimate(){
+ document.querySelector('#estimate').textContent=!count.validity.valid?'':count.valueAsNumber>24?
+ (en?'Over 24 guests · Custom quote':'מעל 24 משתתפים · הצעת מחיר אישית'):
+ (en?'₪490 total for up to 24 guests':'490 ₪ מחיר סופי לעד 24 משתתפים')
+}
+count.addEventListener('input',estimate);estimate();
 form.onsubmit=async e=>{
  e.preventDefault();if(btn.disabled)return;
  btn.disabled=true;out.textContent=en?'Sending…':'שולחים…';

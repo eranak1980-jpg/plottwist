@@ -15,7 +15,7 @@ console.log('SESSION_NEW_GAME_ROOM_SWITCH_REOPEN_CORRUPT_STORAGE_OK');
 const loadSource=page.slice(page.indexOf('async function load('),page.indexOf('function maybeScoreboard'));
 (async()=>{
  const requests=[],rendered=[],element={classList:{add(){},remove(){}},textContent:''};
- const ctx={s:{code:'ROOMA'},loading:false,refreshAfterLoad:false,connectionFailures:0,stateSig:'',uiLang:'en',copy:{},document:{hidden:false},window:{lastState:{}},$:()=>element,req:()=>new Promise(resolve=>requests.push(resolve)),render:d=>rendered.push(d.round)};
+ const ctx={s:{code:'ROOMA'},roomVersion:0,loading:false,refreshAfterLoad:false,connectionFailures:0,stateSig:'',uiLang:'en',copy:{},document:{hidden:false},window:{lastState:{}},$:()=>element,req:()=>new Promise(resolve=>requests.push(resolve)),render:d=>rendered.push(d.round)};
  vm.createContext(ctx);vm.runInContext(loadSource,ctx);
  const first=ctx.load(false);await ctx.load();assert.equal(requests.length,1,'no overlapping polls');
  requests[0]({code:'ROOMA',round:0});await new Promise(setImmediate);

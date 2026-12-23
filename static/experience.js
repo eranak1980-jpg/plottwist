@@ -236,13 +236,13 @@
   const guideCopy={
     he:['לפני שמתחילים — איך משחקים?','הבנתי, בואו ניצור משחק','איך משחקים?',[
       'בכל סיבוב שחקן עונה בסוד, והאחרים מנחשים מה בחר.',
-      '30 שניות לשאלה. ניחוש נכון שווה נקודה; כל שאלה חמישית היא בונוס של 3 נקודות.',
+      '15 שניות לשאלה. ניחוש נכון שווה נקודה; כל שאלה חמישית היא בונוס של 3 נקודות.',
       'תמונות AI הן תוספת לבחירה. אפשר להמשיך בלי לחכות לתמונה.',
       'המארח בוחר נושאים ורמת חריפות, ומשתף לינק להזמנת השחקנים.'
     ],'רוצים ערב למבוגרים? בהגדרות יש אפשרויות 18+ לדייטים, משיכה ואינטימיות. הן נפתחות לבחירה, והמשחק מתחיל רק לאחר אישור גיל והסכמה מכל המשתתפים. במצב משפחה האפשרויות מוסתרות.','דייטים, משיכה ואינטימיות — לבחירה ובהסכמת כל המשתתפים.'],
     en:['Before we play — the basics','Got it, let’s create a game','How to play',[
       'Each round, one player answers secretly. Everyone else guesses their choice.',
-      '30 seconds per question. Correct guesses earn 1 point; every fifth question earns 3.',
+      '15 seconds per question. Correct guesses earn 1 point; every fifth question earns 3.',
       'AI images are optional. You can continue without waiting for an image.',
       'The host picks topics and boldness, then shares an invitation link.'
     ],'Want an adults-only evening? Settings include optional 18+ dating, attraction and intimacy topics. Every player must confirm their age and consent before play. These options are hidden in family mode.','Dating, attraction and intimacy — optional, with everyone’s consent.'],

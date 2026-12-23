@@ -18,6 +18,40 @@
  #replayBtn{font-size:21px}
  [dir=rtl] :is(#chatSheet,#finish,#sharedSetup,#game){direction:rtl;text-align:start}
  [dir=rtl] #chatMessages{direction:rtl}
+ #game.loadingRoom>:not(#roomLoading):not(#connectionNote),#game:not(.loadingRoom) #roomLoading{display:none!important}
+ #roomLoading,#roomFacts,#shareFeedback:not(:empty){text-align:center;padding:12px;color:#52269c;background:#f5efff;border-radius:15px;font-weight:700}
+ #manualCode{font:800 1.35rem monospace;letter-spacing:.09em}
+ #roomDuration{font-size:.9rem;margin-block-start:4px}
+ #roomLoading:before{content:'';display:inline-block;width:1em;height:1em;border:3px solid #d1c4ee;border-top-color:#6031b9;border-radius:50%;animation:mipoLoad .85s linear infinite;margin-inline-end:.6em}
+ @keyframes mipoLoad{to{transform:rotate(360deg)}}
+ @media(max-width:640px){
+ html body main,body main :is(section,div,button,h1,h2,h3,p,select,summary,details,fieldset,label){min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;white-space:normal}
+ html body main{width:100%;margin-inline:auto;padding-inline:12px}
+ html body main .topbar{display:flex!important;flex-wrap:nowrap!important;gap:6px;align-items:center}
+ body main .topbar .brand{flex:1 1 72px!important;min-width:0}
+ html body main .topbar #globalNewGameBtn{flex:0 1 84px!important;font-size:11px!important;line-height:1.2}
+ html body main .topbar .soundToggle{flex:0 0 34px!important;width:34px!important}
+ body main .topbar #languageSelect{flex:0 0 92px!important;width:92px!important;max-width:36vw;font-size:13px!important;padding:2px!important}
+ html body main #home{padding-inline:6px!important}
+ html body main #homeTitle{width:100%;font-size:clamp(24px,7vw,32px);line-height:1.28;white-space:normal;overflow:visible;padding:5px 8px;margin-inline:0;letter-spacing:normal}
+ html body #scoreDock,html body #gameChat,html body #chatFab,html body #scoreDock .nextDock{position:relative!important;inset:auto!important;transform:none!important;box-sizing:border-box;max-width:100%;margin:8px auto}
+ html body #scoreDock{width:100%;padding:8px}
+ html body #gameChat{width:fit-content;order:10}
+ html body.hasScoreDock main{padding-bottom:16px}
+ html body .topbar .soundToggle{position:static!important;inset:auto!important}
+ html body main .topbar{padding-inline:0!important;gap:4px}
+ html body .topbar .brand .brandLogo{object-fit:contain}
+ html body #finish #finalPodium{order:1}
+ html body #finish #awards{order:3}
+ html body #finish>*{flex-shrink:0}
+ html body #game #finish{padding-top:max(20px,env(safe-area-inset-top))}
+ html body #finish #finishTitle{line-height:1.25}
+
+ html body #chatFab{display:flex}
+ html body #scoreDock .nextDock{width:100%}
+ html body #scoreDock .nextDock.hidden{display:none!important}
+ html body #toast{position:fixed!important;inset:12px 0 auto!important;margin-inline:auto!important;transform:none!important}
+ }
  @media(max-width:500px){
  html body{background:#faf6ef!important;color:#30283d}
  body :is(.card,.hero,.rulebox,.setup-note,.questionCard,#play,#finish,#sharedSetup,.chatSheet,.exampleCard,.generating,.modal){background:#fffdf9!important;color:#30283d!important;max-width:100%;box-sizing:border-box}
@@ -36,9 +70,18 @@
  eventForm.hidden=!window.MIPO_CONFIG?.events||crazygamesMode;
  const title=add('h2','eventTitle',el('game'));el('game').prepend(title);
  const project=add('button','project',el('game'));title.after(project);project.hidden=true;
+ function defaults(){
+  if(el('quickDefaults')&&window.MIPO_CONFIG?.freePlay)
+   el('quickDefaults').textContent=rounds+tr(' שאלות · 15 שניות לשאלה',' rounds · 15 seconds per question')
+ }
+ document.querySelectorAll('.lengths button').forEach(b=>b.addEventListener('click',defaults));
  function labels(){
-  el('mipoLegal').innerHTML=uiLang==='he'?'<a href="/terms" target="_blank" rel="noopener">תנאי שימוש</a> · <a href="/privacy" target="_blank" rel="noopener">מדיניות פרטיות</a>':'<a href="/terms" target="_blank" rel="noopener">Terms</a> · <a href="/privacy" target="_blank" rel="noopener">Privacy</a>';
-  intro.textContent=tr('2–6 שחקנים · כ־10–15 דקות ל־18 שאלות. בסוף מגלים מי מכיר את החבורה הכי טוב, עם דירוג ותארים.','2–6 players · About 10–15 minutes for 18 rounds. Finish with a podium and a title for everyone.');
+  defaults();
+  el('reveal').querySelector('.eyebrow').textContent=tr('חשיפת התשובה','REVEAL');
+  el('finish').querySelector('.eyebrow').textContent=tr('תוצאות המשחק','CREW REVEAL');
+
+  el('mipoLegal').innerHTML=uiLang==='he'?'<a href="/terms?lang=he" target="_blank" rel="noopener">תנאי שימוש</a> · <a href="/privacy?lang=he" target="_blank" rel="noopener">מדיניות פרטיות</a>':'<a href="/terms" target="_blank" rel="noopener">Terms</a> · <a href="/privacy" target="_blank" rel="noopener">Privacy</a>';
+  intro.textContent=tr('2 עד 6 שחקנים · משחק רגיל אורך כ־10 עד 15 דקות. בסוף מגלים מי מכיר את החבורה הכי טוב, עם דירוג ותארים.','2–6 players · About 10–15 minutes for a standard game. Finish with a podium and a title for everyone.');
   demo.textContent=tr('לנסות לבד · 4 סיבובים','Try solo · 4 rounds');
   project.textContent=tr('פתיחת מסך למקרן','Open projector view');
   info.href='/events?lang='+(uiLang==='he'?'he':'en');
@@ -89,16 +132,28 @@
   return request(path,b)
  };
  if(!crazygamesMode){
+  const status=add('div','shareFeedback',el('inviteCard'));
+  status.setAttribute('role','status');
+  const fallback=el('inviteCard').querySelector('.inviteFallback'),input=fallback.querySelector('input');
+  function feedback(msg){status.textContent=msg;toast(msg)}
+  async function copyInvite(){
+   try{await navigator.clipboard.writeText(input.value);feedback(tr('הקישור הועתק','Link copied'))}
+   catch{input.focus();input.select();feedback(tr('הקישור מסומן להעתקה ידנית','Select and copy the link'))}
+  }
+  fallback.querySelector('button').onclick=copyInvite;
   window.share=async()=>{
    const url=location.origin+'/?code='+encodeURIComponent(s.code);
    if(navigator.share)try{
-    toast(tr('פתיחת שיתוף…','Opening share…'));
+    feedback(tr('פתיחת שיתוף…','Opening share…'));
     await navigator.share({title:'MIPO',text:copy.share_text||'Play MIPO',url});
-    return toast(tr('השיתוף הושלם','Shared'))
-   }catch(e){if(e.name==='AbortError')return}
-   toast(tr('מעתיקים את הקישור…','Copying link…'));
-   try{await navigator.clipboard.writeText(url);toast(tr('הקישור הועתק','Link copied'))}
-   catch{prompt(tr('העתקת קישור','Copy link'),url)}
+    return feedback(tr('השיתוף הושלם','Shared'))
+   }catch(e){if(e.name==='AbortError'){status.textContent='';return}}
+   input.value=url;input.dir='ltr';
+   fallback.querySelector('a').href='https://wa.me/?text='+encodeURIComponent((copy.share_text||'Play MIPO')+' '+url);
+   fallback.querySelector('button').textContent=tr('העתקה','Copy');
+   fallback.classList.remove('hidden');
+   feedback(tr('מעתיקים את הקישור…','Copying link…'));
+   await copyInvite()
   };
   el('inviteCard').querySelector('button').onclick=window.share
  }
@@ -107,7 +162,7 @@
   return list.map((p,i)=>{
    const rank=i+1;
    const award=rank===1?tr('אליפות החבורה','Crew champion'):tr(['מומחיות בהפתעות','חוש שישי','כוכב הרגע האחרון','אלוף הטוויסטים','מלך הדרמה'][i%5],['Wildcard','Sixth sense','Last-minute legend','Twist master','Drama royalty'][i%5]);
-   return (rank===1?'🏆 ':'')+rank+'. '+p.name+' · '+p.score+' — '+award
+   return (rank===1?'🏆 ':'')+tr('מקום '+rank+' · ',rank+'. ')+p.name+' · '+p.score+' — '+award
   })
  }
  demo.onclick=()=>{
@@ -129,7 +184,7 @@
    }
    began=performance.now();
    const [q,...opts]=cards[round],subject=[1,2,0,1][round];
-   add('h2','',dialog).textContent=(round+1)+'/4 · '+q;
+   add('h2','',dialog).textContent=(round+1)+tr(' מתוך 4 · ','/4 · ')+q;
    add('p','',dialog).textContent=subject?tr('מה התשובה הסודית?','Guess the secret answer'):tr('בחרו תשובה סודית','Choose your secret answer');
    const box=add('div','demoOptions',dialog);
    opts.forEach((o,i)=>{
@@ -189,7 +244,7 @@
   const line=doc.createElement('h2');
   line.style.cssText='font-size:1em;margin:2vh';
   const playing=d.status==='playing';
-  line.textContent=playing?(d.round+1)+' / '+d.total+' · '+d.subject.name+' · '+d.question:
+  line.textContent=playing?(d.round+1)+tr(' מתוך ',' / ')+d.total+' · '+d.subject.name+' · '+d.question:
     d.status==='finished'?tr('תוצאות','Results'):tr('מחכים לשחקנים','Waiting for players');
   doc.body.append(line);
   if(playing&&d.reveal)doc.body.append(doc.createTextNode(d.answer||'⏱'));
@@ -211,7 +266,17 @@
  const soloLobby=add('section','soloLobby',el('game'));
  el('inviteCard').after(soloLobby);
  soloLobby.hidden=true;
+ const details=add('div','roomFacts',el('inviteCard'));
+ el('inviteCard').querySelector('b').after(details);
  function lobbyHelp(d){
+  if(d.status==='lobby'){
+   if(d.is_host&&window.MIPO_CONFIG?.freePlay)el('quickDefaults').textContent=d.total+tr(' שאלות · 15 שניות לשאלה',' rounds · 15 seconds per question');
+   if(details.dataset.room!==d.code&&el('shareFeedback'))el('shareFeedback').textContent='';
+   details.dataset.room=d.code;
+   details.replaceChildren(tr('קוד חדר ','Room code '));
+   const code=add('bdi','manualCode',details);code.dir='ltr';code.textContent=d.code;
+   add('div','roomDuration',details).textContent=d.total+tr(' שאלות · 15 שניות לשאלה',' rounds · 15 seconds per question')
+  }
   soloLobby.hidden=!(d.status==='lobby'&&d.is_host&&d.players.filter(p=>p.active).length===1);
   if(soloLobby.hidden)return;
   soloLobby.replaceChildren();
@@ -232,9 +297,13 @@
    }catch{bots.disabled=false;toast(copy.retry);await load()}
   }
  }
+ if(el('scoreDock'))el('play').after(el('scoreDock'));
+ if(el('gameChat'))el('game').append(el('gameChat'));
  const render=window.render;
  window.render=function(d){
   render(d);lobbyHelp(d);
+  const chat=el('gameChat'),parent=el(d.status==='finished'?'finish':'game');
+  if(chat&&chat.parentNode!==parent)parent.append(chat);
   brand.hidden=!d.event_logo;if(d.event_logo&&brand.getAttribute('src')!==d.event_logo)brand.src=d.event_logo;
   document.body.classList.toggle('onBreak',!!d.paused);controls(panel,d);
   title.textContent=d.event_name||'';title.hidden=!d.event_name;

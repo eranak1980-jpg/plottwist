@@ -122,14 +122,14 @@ def round_deadline(g):
  with cn() as c:
   existing=c.execute('SELECT deadline FROM round_clocks WHERE game_id=? AND image_run=? AND round_no=?',(g['id'],g['image_run'],g['round_no'])).fetchone()
   if existing:return existing['deadline']
-  c.execute('INSERT INTO round_clocks(game_id,image_run,round_no,deadline) VALUES(?,?,?,?) ON CONFLICT(game_id,image_run,round_no) DO NOTHING',(g['id'],g['image_run'],g['round_no'],time.time()+30))
+  c.execute('INSERT INTO round_clocks(game_id,image_run,round_no,deadline) VALUES(?,?,?,?) ON CONFLICT(game_id,image_run,round_no) DO NOTHING',(g['id'],g['image_run'],g['round_no'],time.time()+15))
   row=c.execute('SELECT deadline FROM round_clocks WHERE game_id=? AND image_run=? AND round_no=?',(g['id'],g['image_run'],g['round_no'])).fetchone()
  return row['deadline']
 def capture_speed(c,g,pid,remaining=None):
  if remaining is None:
   row=c.execute('SELECT deadline FROM round_clocks WHERE game_id=? AND image_run=? AND round_no=?',(g['id'],g['image_run'],g['round_no'])).fetchone()
   remaining=row['deadline']-time.time() if row else 0
- c.execute('INSERT INTO response_times VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING',(g['id'],g['image_run'],g['round_no'],pid,max(0,min(30,remaining))))
+ c.execute('INSERT INTO response_times VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING',(g['id'],g['image_run'],g['round_no'],pid,max(0,min(15,remaining))))
 
 def is_bot(p):
  return p['token'].startswith('bot.')
@@ -152,7 +152,7 @@ def bot_moves(g,ps,sub,opts):
     g=dict(g,answer=pick)
    else:
     if not c.execute("INSERT INTO guesses VALUES(?,?,?,?) ON CONFLICT DO NOTHING",(g['id'],g['round_no'],bot['id'],pick)).rowcount:continue
-   capture_speed(c,g,bot['id'],24)
+   capture_speed(c,g,bot['id'],9)
  return g
 
 def round_expired(g):
@@ -1546,6 +1546,7 @@ class H(BaseHTTPRequestHandler):
     else:c.execute("UPDATE games SET round_no=?,answer='',memory=? WHERE id=?",(rn,json.dumps(mm,ensure_ascii=False),g['id']))
    return self.J({'ok':True,'skipped':True})
   if act=='next':
+   if d.get('round',g['round_no'])!=g['round_no'] or d.get('image_run',g['image_run'])!=g['image_run']:return self.J({'error':'stale_round'},409)
    expired=round_expired(g)
    with cn() as c:
     saved=c.execute('SELECT player_id,guess FROM guesses WHERE game_id=? AND round_no=?',(g['id'],g['round_no'])).fetchall()
