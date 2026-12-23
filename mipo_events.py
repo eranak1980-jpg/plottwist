@@ -84,6 +84,11 @@ def init(c):
     c.execute("""CREATE TABLE IF NOT EXISTS event_inquiries(
         reference TEXT PRIMARY KEY, created DOUBLE PRECISION, name TEXT,
         company TEXT, phone TEXT, email TEXT, event_date TEXT, participants INTEGER)""")
+    for field in ('kind','notes'):
+        if c.pg:
+            c.execute(f"ALTER TABLE event_inquiries ADD COLUMN IF NOT EXISTS {field} TEXT DEFAULT ''")
+        elif not any(r['name']==field for r in c.execute('PRAGMA table_info(event_inquiries)').fetchall()):
+            c.execute(f"ALTER TABLE event_inquiries ADD COLUMN {field} TEXT DEFAULT ''")
     c.execute('CREATE INDEX IF NOT EXISTS inquiries_created ON event_inquiries(created)')
 
 def inquiry(handler,connect):
@@ -91,11 +96,14 @@ def inquiry(handler,connect):
     from zoneinfo import ZoneInfo
     import re, time, secrets
     try:
-        if not handler.headers.get('Content-Type','').startswith('application/json') or not 0<int(handler.headers['Content-Length'])<=4096:
+        if not handler.headers.get('Content-Type','').startswith('application/json') or not 0<int(handler.headers['Content-Length'])<=8192:
             raise ValueError
         data=handler.B()
         if not isinstance(data,dict) or data.get('website') or data.get('contact') is not True:raise ValueError
         name,company,phone,email,day=[data[k].strip() for k in ('name','company','phone','email','date')]
+        kind=data.get('kind','other').strip()
+        notes=data.get('notes','').strip()
+        if kind not in ('team','birthday','party','family','other') or len(notes)>600:raise ValueError
         count=int(data['participants'])
         if not 2<=count<=10000 or not 2<=len(name)<=80 or len(company)>120:raise ValueError
         if not re.fullmatch(r'[+0-9() .-]{7,25}',phone) or not 7<=len(re.sub(r'\D','',phone))<=15:raise ValueError
@@ -109,6 +117,6 @@ def inquiry(handler,connect):
         c.execute('DELETE FROM event_inquiries WHERE created<?',(now-90*86400,))
         recent=c.execute('SELECT reference,event_date FROM event_inquiries WHERE created>? AND (email=? OR phone=?)',(now-600,email,phone)).fetchall()
         if len(recent)>=4:return handler.J({'error':'too_many'},429)
-        c.execute('INSERT INTO event_inquiries VALUES(?,?,?,?,?,?,?,?)',(ref,now,name,company,phone,email,day,count))
+        c.execute('INSERT INTO event_inquiries(reference,created,name,company,phone,email,event_date,participants,kind,notes) VALUES(?,?,?,?,?,?,?,?,?,?)',(ref,now,name,company,phone,email,day,count,kind,notes))
     print('MIPO event inquiry received',ref,flush=True)
     return handler.J({'reference':ref},201)

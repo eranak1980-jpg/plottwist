@@ -28,10 +28,14 @@ def state(room):return req(f"/api/state/{room['code']}?token={room['token']}&hos
 try:
     p=req('/api/pricing');assert p['free_play'] and p['total_cents']==0 and not p['checkout_enabled']
     assert 'window.MIPO_CONFIG={"freePlay": true}' in req('/')
-    lead=dict(name='Demo',company='',email='demo@example.com',phone='0500000000',date='2099-01-01',participants='32',contact=True)
+    lead=dict(name='Demo',company='',email='demo@example.com',phone='0500000000',date='2099-01-01',participants='32',contact=True,kind='team',notes='בדיקה')
     req('/api/event-inquiries',dict(lead,contact=False),400)
+    req('/api/event-inquiries',dict(lead,kind='invalid'),400)
+    req('/api/event-inquiries',dict(lead,notes='a'*601),400)
     ref=req('/api/event-inquiries',lead,201)['reference']
-    with k.cn() as c:assert c.execute('SELECT participants FROM event_inquiries WHERE reference=?',(ref,)).fetchone()['participants']==32
+    with k.cn() as c:
+        row=c.execute('SELECT participants,kind,notes FROM event_inquiries WHERE reference=?',(ref,)).fetchone()
+        assert (row['participants'],row['kind'],row['notes'])==(32,'team','בדיקה')
     event={'name':'Acme','kind':'team','questions':['Who brings snacks?']}
     payload={'name':'Host','event':event,'rounds':18}
     req('/api/create',payload,403)

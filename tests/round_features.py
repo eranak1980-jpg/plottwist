@@ -24,7 +24,7 @@ try:
  post('profile',{'token':b['token'],'avatar':'<script>'},400)
  post('profile',{'token':'wrong','avatar':'🐼'},404)
  post('start',{'host':a['host']})
- st=state();deadline=st['deadline'];assert 28<deadline-time.time()<=30
+ st=state();deadline=st['deadline'];assert 13<deadline-time.time()<=15
  assert state()['deadline']==deadline
  gid=k.game(code)['id']
  # Advance to the fifth round to exercise the bonus.
