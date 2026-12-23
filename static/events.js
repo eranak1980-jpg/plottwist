@@ -53,7 +53,13 @@
  html body #game #finish{padding-top:max(20px,env(safe-area-inset-top))}
  html body #finish #finishTitle{line-height:1.25}
 
- html body #chatFab{display:flex}
+ html body #gameChat #chatFab{display:flex;position:relative!important;inset:auto!important;z-index:auto;align-items:center;justify-content:center;box-shadow:none;margin:0}
+ html body #gameChat{padding:8px;clear:both;margin:12px auto;flex:none}
+ html body #gameChat #chatFabLabel{display:inline}
+ html body #gameChat #chatUnread{position:static;margin:0}
+ #home :is(h1,h2,p,button),#game :is(h2,h3,p,button,.question),#homeHow span{text-wrap:balance}
+ #homeHow span{display:block;line-height:1.55}
+ #introFacts{white-space:pre-line!important;text-wrap:balance!important} #homeHow b{display:block;margin-bottom:4px}
  html body #scoreDock .nextDock{width:100%}
  html body #scoreDock .nextDock.hidden{display:none!important}
  html body #toast{position:fixed!important;inset:12px 0 auto!important;margin-inline:auto!important;transform:none!important}
@@ -87,7 +93,7 @@
   el('finish').querySelector('.eyebrow').textContent=tr('תוצאות המשחק','CREW REVEAL');
 
   el('mipoLegal').innerHTML=uiLang==='he'?'<a href="/terms?lang=he" target="_blank" rel="noopener">תנאי שימוש</a> · <a href="/privacy?lang=he" target="_blank" rel="noopener">מדיניות פרטיות</a>':'<a href="/terms" target="_blank" rel="noopener">Terms</a> · <a href="/privacy" target="_blank" rel="noopener">Privacy</a>';
-  intro.textContent=tr('2 עד 6 שחקנים · משחק רגיל אורך כ־10 עד 15 דקות. בסוף מגלים מי מכיר את החבורה הכי טוב, עם דירוג ותארים.','2–6 players · About 10–15 minutes for a standard game. Finish with a podium and a title for everyone.');
+  intro.textContent=tr('2 עד 6 שחקנים · כ־10 עד 15 דקות\nמי מכיר את החבורה הכי טוב?\nבסוף מחכים לכם דירוג ותארים.','2–6 players · About 10–15 minutes for a standard game. Finish with a podium and a title for everyone.');
   demo.textContent=tr('לנסות לבד · 4 סיבובים','Try solo · 4 rounds');
   project.textContent=tr('פתיחת מסך למקרן','Open projector view');
   info.href='/events?lang='+(uiLang==='he'?'he':'en');
@@ -145,8 +151,8 @@
   status.setAttribute('aria-live','polite');
   const fallback=el('inviteCard').querySelector('.inviteFallback'),input=fallback.querySelector('input');
   function feedback(msg){
-   status.textContent=msg;toast(msg);
-   if(status.getBoundingClientRect().bottom>innerHeight)status.scrollIntoView({block:'nearest'})
+   status.textContent=msg;
+   if(status.getBoundingClientRect().bottom>innerHeight||status.getBoundingClientRect().top<0)status.scrollIntoView({block:'nearest'})
   }
   async function copyInvite(){
    let copied=false;
