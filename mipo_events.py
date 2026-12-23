@@ -39,7 +39,7 @@ def validate(raw, rounds):
         raise ValueError
     if any(not isinstance(q,str) or not 1 <= len(q.strip()) <= 140 for q in questions):
         raise ValueError
-    return json.dumps(dict(kind=raw['kind'],name=name.strip(),questions=questions,logo=logo_data(raw.get("logo"))),ensure_ascii=False)
+    return json.dumps(dict(kind=raw['kind'],name=name.strip(),questions=questions,ai=raw.get('ai') is True,logo=logo_data(raw.get("logo"))),ensure_ascii=False)
 
 def settings(game):
     return json.loads(game['event_data']) if 'event_data' in game.keys() and game['event_data'] else {}
@@ -79,3 +79,36 @@ def invite_png(code):
     out=io.BytesIO()
     qrcode.make(origin.rstrip('/')+'/?code='+code).save(out, format='PNG')
     return out.getvalue()
+
+def init(c):
+    c.execute("""CREATE TABLE IF NOT EXISTS event_inquiries(
+        reference TEXT PRIMARY KEY, created DOUBLE PRECISION, name TEXT,
+        company TEXT, phone TEXT, email TEXT, event_date TEXT, participants INTEGER)""")
+    c.execute('CREATE INDEX IF NOT EXISTS inquiries_created ON event_inquiries(created)')
+
+def inquiry(handler,connect):
+    from datetime import date,datetime
+    from zoneinfo import ZoneInfo
+    import re, time, secrets
+    try:
+        if not handler.headers.get('Content-Type','').startswith('application/json') or not 0<int(handler.headers['Content-Length'])<=4096:
+            raise ValueError
+        data=handler.B()
+        if not isinstance(data,dict) or data.get('website') or data.get('contact') is not True:raise ValueError
+        name,company,phone,email,day=[data[k].strip() for k in ('name','company','phone','email','date')]
+        count=int(data['participants'])
+        if not 2<=count<=10000 or not 2<=len(name)<=80 or len(company)>120:raise ValueError
+        if not re.fullmatch(r'[+0-9() .-]{7,25}',phone) or not 7<=len(re.sub(r'\D','',phone))<=15:raise ValueError
+        if len(email)>254 or not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',email):raise ValueError
+        if date.fromisoformat(day)<datetime.now(ZoneInfo('Asia/Jerusalem')).date():raise ValueError
+    except (ValueError,KeyError,TypeError,AttributeError,OverflowError):
+        return handler.J({'error':'invalid_details'},400)
+    ref=secrets.token_hex(5).upper()
+    now=time.time()
+    with connect() as c:
+        c.execute('DELETE FROM event_inquiries WHERE created<?',(now-90*86400,))
+        recent=c.execute('SELECT reference,event_date FROM event_inquiries WHERE created>? AND (email=? OR phone=?)',(now-600,email,phone)).fetchall()
+        if len(recent)>=4:return handler.J({'error':'too_many'},429)
+        c.execute('INSERT INTO event_inquiries VALUES(?,?,?,?,?,?,?,?)',(ref,now,name,company,phone,email,day,count))
+    print('MIPO event inquiry received',ref,flush=True)
+    return handler.J({'reference':ref},201)

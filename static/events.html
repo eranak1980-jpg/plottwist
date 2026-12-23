@@ -1,37 +1,76 @@
 <!doctype html>
 <html lang="he" dir="rtl">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MIPO · לחברות ואירועים</title>
+<title>MIPO | משחק לאירועים ולחברות</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;max-width:980px;padding:clamp(16px,4vw,50px);background:#fcf8f2;color:#30213d;font:18px/1.5 system-ui;overflow-wrap:anywhere}
-a{color:#6234ad}header,section{background:white;border:1px solid #dfd4ec;border-radius:24px;margin:22px auto;padding:clamp(18px,4vw,42px)}
-header{background:#482389;color:white;overflow:auto}img{float:inline-end;width:min(28%,190px)}h1{line-height:1.12;margin:12px 0;font-size:clamp(32px,6vw,62px)}h2{margin:0}
-label{display:block;margin:14px 0}input,textarea,button{font:inherit;border:1px solid #cab8e3;padding:12px;border-radius:14px;width:100%}button{background:#6836bc;color:white;font-weight:700;cursor:pointer}small{display:block;margin:12px auto}
+*{box-sizing:border-box}body{margin:0;background:#fcf8f2;color:#30213d;font:18px/1.55 system-ui;overflow-wrap:anywhere}
+main{max-width:1040px;margin:auto;padding:clamp(14px,4vw,42px)}a{color:#5e27ac}header,article,section{background:white;border:1px solid #e6dcf0;border-radius:24px;padding:clamp(20px,4vw,40px)}
+header,section,footer{margin-block:24px}nav{display:flex;justify-content:space-between;align-items:center}
+header{background:linear-gradient(130deg,#31176a,#6829b8);color:white;overflow:auto}header img{float:inline-end;width:min(32%,235px)}h1{line-height:1.08;margin:16px 0;font-size:clamp(33px,6vw,68px);text-wrap:balance}h2{line-height:1.25;margin:0;font-size:clamp(23px,4vw,30px)}
+header b{letter-spacing:.12em;color:#ffe094}article strong{display:block;font-size:32px;color:#56209e;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+article:first-child{background:#f1e7ff;border:2px solid #ceb2ff}article p{margin-bottom:0}
+.preview{display:grid;grid-template-columns:1fr 3fr;align-items:center;gap:16px}
+figure{margin:20px 0 0}figure img{width:100%;border:1px solid #ddcef3;border-radius:16px}figcaption{font-size:15px;text-align:center}
+summary{font-weight:700;cursor:pointer}details{padding:18px 0;border-bottom:1px solid #eee}
+input,button,.cta{font:inherit;border:1px solid #cab8e3;padding:12px;border-radius:14px;width:100%;min-width:0}
+button,.cta{display:inline-block;background:#6431b8;color:white;font-weight:700;cursor:pointer;border:none;margin-top:14px}
+.cta{background:#ffd369;color:#341660;text-decoration:none;width:auto;padding:12px 28px}small{display:block;margin:12px 0}
+form{margin-top:18px}label{font-weight:600}input{margin-top:5px}input[type=checkbox]{width:20px;height:20px;vertical-align:middle}
+#result{color:#452484;font-weight:700}footer{text-align:center;font-size:16px}
+@media(max-width:620px){.grid{grid-template-columns:1fr}.preview{grid-template-columns:1fr}figure:first-child img{max-width:190px}figure{text-align:center}header img{width:26%}}
 </style>
 <main>
-<nav><a href="/?new=1">MIPO · חזרה למשחק</a>　<a href="?lang=en" id="lang">English</a></nav>
+<nav><a href="/?new=1"><img width="102" src="/static/branding/mipo-logo.png" alt="MIPO"></a><a id="lang" href="?lang=en">English</a></nav>
 <header><img src="/static/mascot/celebrate.webp" alt=""><b>MIPO / LIVE</b>
-<h1>מי הכי מכיר את החבורה?</h1><p>משחק קבוצתי לגיבוש, ימי הולדת, מסיבות רווקים ורווקות ומפגשים משפחתיים. מצטרפים מהטלפון בסריקת קוד, בלי התקנה או הרשמה.</p></header>
-<section><h2>פיילוט לעד 24 משתתפים</h2>
-<p>מוסיפים שם ולוגו, בוחרים חבילת שאלות ומשלבים עד עשר שאלות משלכם. המנחה שולט בקצב, מקרין תוצאות חיות ומכריז על המנצח.</p>
-<p>המחיר לפי הצעה אישית. אפשר לתאם מראש בדיקת ציוד ותמיכה ביום האירוע. המשחק הרגיל נשאר חינמי.</p>
-<h2>פרטיות ואבטחה</h2><p>שתפו את קוד החדר רק עם המוזמנים. השמות, הלוגו, השאלות והתוצאות עשויים להופיע על המקרן. השתמשו בכינויים והימנעו ממידע רגיש. שמרו את מכשיר המנחה אצלכם.</p>
-<a href="/privacy">מדיניות פרטיות</a> · <a href="/terms">תנאי שימוש</a></section>
-<section><h2>בואו נתאם אירוע</h2>
-<form><label>שם ואירוע<input required maxlength="90"></label><label>תאריך משוער ומספר משתתפים<input required maxlength="90"></label><label>מה עוד חשוב לכם?<textarea maxlength="500"></textarea></label>
-<button>פתיחת טיוטת פנייה במייל</button></form>
-<small>הפנייה תישלח רק לאחר לחיצה על שליחה באפליקציית הדואר. אפשר גם לכתוב ישירות לכתובת</small>
-<a href="mailto:eranakiva.ugc@gmail.com">eranakiva.ugc@gmail.com</a></section></main>
+<h1 data-en="Who really knows your crew?">מי באמת מכיר את החבורה?</h1>
+<p data-en="A game for team socials, birthdays, bachelor and bachelorette parties and family gatherings. Each player picks a secret answer. Everyone else guesses, then you reveal it together.">משחק לגיבוש, ימי הולדת, מסיבות רווקים ורווקות ומפגשים משפחתיים. בכל סיבוב מישהו בוחר תשובה בסוד, כולם מנחשים ואז מגלים יחד מי צדק.</p>
+<a class="cta" href="#contact" data-en="Check availability">בדיקת זמינות לאירוע</a></header>
+<div class="grid">
+<article><h2 data-en="Up to 24 participants">עד 24 משתתפים</h2><strong data-en="₪490 total">490 ₪ מחיר סופי</strong>
+<p data-en="One event link with your name and logo, a themed question pack, up to ten custom questions, host controls and live scores.">קישור לאירוע אחד עם שם ולוגו, חבילת שאלות לפי סוג האירוע, עד 10 שאלות בהתאמה אישית, מסך מנחה ולוח תוצאות חי.</p></article>
+<article><h2 data-en="More than 24 participants">מעל 24 משתתפים</h2><strong data-en="Custom quote">הצעה אישית</strong>
+<p data-en="Up to 48 people can play in one room. Tell us the group size and date so we can confirm capacity and pricing.">עד 48 משתתפים יכולים לשחק בחדר אחד. שלחו את גודל הקבוצה ואת התאריך כדי שנוכל לבדוק התאמה ומחיר.</p></article></div>
+<section><h2 data-en="One link, everyone plays">קישור אחד וכולם במשחק</h2>
+<p data-en="We send a link. Your host runs the game remotely or in the room. Players use their phones to join by link or QR code, without an account or payment. A typical 18-round game takes about 10–15 minutes, with up to 30 seconds per question.">אנחנו שולחים קישור. המנחה מטעמכם מנהל את המשחק, והמשתתפים מצטרפים מהטלפון בקישור או בסריקת QR, בלי הרשמה או תשלום. משחק של 18 סיבובים אורך בדרך כלל 10–15 דקות, עם עד 30 שניות לשאלה.</p>
+<div class="preview"><figure><img src="/static/event-host.jpg" alt="MIPO host"><figcaption data-en="Host controls">מסך המנחה</figcaption></figure><figure><img src="/static/event-screen.jpg" alt="MIPO projector"><figcaption data-en="Live projector view · example game in Hebrew">מסך ההקרנה במהלך משחק לדוגמה</figcaption></figure></div>
+</section>
+<section><h2 data-en="Common questions">שאלות נפוצות</h2>
+<details open><summary data-en="What is the cancellation policy?">מה מדיניות הביטול?</summary><p data-en="Cancel at least seven days before the event for a full refund. Contact us for rescheduling or later cancellations.">בביטול לפחות 7 ימים לפני האירוע יינתן החזר מלא. לבירור על דחייה או ביטול מאוחר יותר אפשר לפנות אלינו.</p></details>
+<details><summary data-en="Who hosts the game?">מי מנחה את המשחק?</summary><p data-en="You choose a host to start, pause, skip or end the game. The service is digital only. On-site attendance and equipment testing are not included.">אתם בוחרים מי יתחיל, ישהה, יעביר שאלה ויסיים את המשחק. השירות דיגיטלי בלבד, ללא הגעה פיזית או בדיקת ציוד.</p></details>
+<details><summary data-en="Do players need to upload photos?">חייבים להעלות תמונה?</summary><p data-en="No. Choose a colorful character or, when enabled, opt in to an AI cutout of your own photo. It is processed on our server and removed at the end of the game. Keep the room code private and avoid sensitive information in questions.">אפשר לבחור דמות צבעונית. באירוע שבו האפשרות פעילה, אפשר גם ליצור אווטאר מתמונה אישית בהסכמה. העיבוד מתבצע בשרת המשחק והאווטאר נמחק בסיום. שתפו את קוד החדר רק עם המוזמנים והימנעו משאלות עם מידע רגיש.</p></details>
+</section>
+<section id="contact"><h2 data-en="Tell us about your event">ספרו לנו על האירוע</h2>
+<p data-en="We aim to reply within one business day. This request does not reserve a date or incur a charge.">נשתדל לחזור אליכם תוך יום עסקים אחד. שליחת הפנייה אינה שריון תאריך או התחייבות לתשלום.</p>
+<form><div class="grid">
+<label><span data-en="Name">שם מלא</span><input autocomplete="name" name="name" required minlength="2" maxlength="80"></label>
+<label><span data-en="Company (optional)">חברה (לא חובה)</span><input autocomplete="organization" name="company" maxlength="120"></label>
+<label><span data-en="Phone">טלפון</span><input type="tel" name="phone" autocomplete="tel" dir="ltr" required minlength="7" maxlength="25"></label>
+<label><span data-en="Email">מייל</span><input type="email" name="email" autocomplete="email" dir="ltr" required maxlength="254"></label>
+<label><span data-en="Event date">תאריך האירוע</span><input type="date" name="date" required></label>
+<label><span data-en="Participants">מספר משתתפים</span><input type="number" name="participants" min="2" max="10000" required></label></div>
+<input name="website" hidden tabindex="-1" autocomplete="off">
+<small><label><input type="checkbox" name="contact" required> <span data-en="I agree to MIPO using these details to respond to my request.">אני מסכים/ה לשימוש בפרטים לצורך מענה לפנייה.</span></label></small>
+<button data-en="Send request">שליחת פנייה</button></form><p role="status" id="result" tabindex="-1"></p></section>
+<footer>MIPO · <span data-en="Eran Akiva Digital">ערן עקיבא דיגיטל</span> · <a href="mailto:eranakiva.ugc@gmail.com">eranakiva.ugc@gmail.com</a><br>
+<a href="/privacy" data-en="Privacy">מדיניות פרטיות</a> · <a href="/terms" data-en="Terms">תנאי שימוש</a> · <a href="/?new=1" data-en="Play for free">למשחק החינמי</a></footer></main>
 <script>
 const lang=new URLSearchParams(location.search).get('lang');
-if(lang==='en'||(!lang&&!/^he/i.test(navigator.language)&&Intl.DateTimeFormat().resolvedOptions().timeZone!=='Asia/Jerusalem')){
- document.documentElement.lang='en';document.documentElement.dir='ltr';document.title='MIPO · Events';
- document.querySelector('#lang').href='?lang=he';
- const copy=['MIPO · Back to game','עברית','Who knows the crew best?','Team socials, birthdays, bachelor and bachelorette parties or family gatherings. Scan to join on your phone, no installation or account required.','Pilot for up to 24 participants','Add your name and logo, pick a question pack and include up to ten prompts. The host sets the pace and projects live scores and a winning podium.','Pricing by quote. Arrange a technical check and event-day support in advance. Standard play stays free.','Privacy and security','Share the room code only with guests. Names, logos, questions and scores can appear on screen. Use nicknames, keep sensitive information out of prompts and keep control of the host device.','Privacy','Terms','Plan an event','Name and event','Approximate date and headcount','Anything else?','Open email draft','Send from your email app to submit your request. You can also write directly to'];
- document.querySelectorAll('nav a,h1,p,h2,section:first-of-type a,label,button,small').forEach((n,i)=>n.firstChild.nodeValue=copy[i])
+const en=lang==='en'||(!lang&&!/^he/i.test(navigator.language)&&Intl.DateTimeFormat().resolvedOptions().timeZone!=='Asia/Jerusalem');
+if(en){
+ document.documentElement.lang='en';document.documentElement.dir='ltr';document.title='MIPO | Events';
+ document.querySelector('#lang').href='?lang=he';document.querySelector('#lang').textContent='עברית';
+ document.querySelectorAll('[data-en]').forEach(n=>n.textContent=n.dataset.en)
 }
-document.querySelector('form').onsubmit=e=>{
- e.preventDefault();const body=Array.from(document.querySelectorAll('label'),l=>l.textContent+' — '+l.lastElementChild.value).join('\n');
- location.href='mailto:eranakiva.ugc@gmail.com?subject=MIPO%20Events&body='+encodeURIComponent(body)
+const form=document.forms[0],out=document.querySelector('#result'),btn=form.querySelector('button');
+form.onsubmit=async e=>{
+ e.preventDefault();if(btn.disabled)return;
+ btn.disabled=true;out.textContent=en?'Sending…':'שולחים…';
+ try{
+  const r=await fetch('/api/event-inquiries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...Object.fromEntries(new FormData(form)),contact:true}),signal:AbortSignal.timeout(15000)});
+  const d=await r.json();if(!r.ok||!d.reference)throw Error();
+  form.reset();form.hidden=true;out.textContent=(en?'Received! We aim to reply within one business day. Reference ':'הפנייה התקבלה! נשתדל לחזור תוך יום עסקים אחד. מספר פנייה ')+d.reference
+ }catch{out.textContent=en?'Could not confirm receipt. Check the date and contact details or email us.':'לא הצלחנו לאשר קבלה. בדקו את התאריך ופרטי הקשר או כתבו לנו במייל.';btn.disabled=false}
+ out.focus()
 }
 </script></html>
