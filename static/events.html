@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MIPO · לחברות ואירועים</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:980px;padding:clamp(16px,4vw,50px);background:#fcf8f2;color:#30213d;font:18px/1.5 system-ui;overflow-wrap:anywhere}
+a{color:#6234ad}header,section{background:white;border:1px solid #dfd4ec;border-radius:24px;margin:22px auto;padding:clamp(18px,4vw,42px)}
+header{background:#482389;color:white;overflow:auto}img{float:inline-end;width:min(28%,190px)}h1{line-height:1.12;margin:12px 0;font-size:clamp(32px,6vw,62px)}h2{margin:0}
+label{display:block;margin:14px 0}input,textarea,button{font:inherit;border:1px solid #cab8e3;padding:12px;border-radius:14px;width:100%}button{background:#6836bc;color:white;font-weight:700;cursor:pointer}small{display:block;margin:12px auto}
+</style>
+<main>
+<nav><a href="/?new=1">MIPO · חזרה למשחק</a>　<a href="?lang=en" id="lang">English</a></nav>
+<header><img src="/static/mascot/celebrate.webp" alt=""><b>MIPO / LIVE</b>
+<h1>מי הכי מכיר את החבורה?</h1><p>משחק קבוצתי לגיבוש, ימי הולדת, מסיבות רווקים ורווקות ומפגשים משפחתיים. מצטרפים מהטלפון בסריקת קוד, בלי התקנה או הרשמה.</p></header>
+<section><h2>פיילוט לעד 24 משתתפים</h2>
+<p>מוסיפים שם ולוגו, בוחרים חבילת שאלות ומשלבים עד עשר שאלות משלכם. המנחה שולט בקצב, מקרין תוצאות חיות ומכריז על המנצח.</p>
+<p>המחיר לפי הצעה אישית. אפשר לתאם מראש בדיקת ציוד ותמיכה ביום האירוע. המשחק הרגיל נשאר חינמי.</p>
+<h2>פרטיות ואבטחה</h2><p>שתפו את קוד החדר רק עם המוזמנים. השמות, הלוגו, השאלות והתוצאות עשויים להופיע על המקרן. השתמשו בכינויים והימנעו ממידע רגיש. שמרו את מכשיר המנחה אצלכם.</p>
+<a href="/privacy">מדיניות פרטיות</a> · <a href="/terms">תנאי שימוש</a></section>
+<section><h2>בואו נתאם אירוע</h2>
+<form><label>שם ואירוע<input required maxlength="90"></label><label>תאריך משוער ומספר משתתפים<input required maxlength="90"></label><label>מה עוד חשוב לכם?<textarea maxlength="500"></textarea></label>
+<button>פתיחת טיוטת פנייה במייל</button></form>
+<small>הפנייה תישלח רק לאחר לחיצה על שליחה באפליקציית הדואר. אפשר גם לכתוב ישירות לכתובת</small>
+<a href="mailto:eranakiva.ugc@gmail.com">eranakiva.ugc@gmail.com</a></section></main>
+<script>
+const lang=new URLSearchParams(location.search).get('lang');
+if(lang==='en'||(!lang&&!/^he/i.test(navigator.language)&&Intl.DateTimeFormat().resolvedOptions().timeZone!=='Asia/Jerusalem')){
+ document.documentElement.lang='en';document.documentElement.dir='ltr';document.title='MIPO · Events';
+ document.querySelector('#lang').href='?lang=he';
+ const copy=['MIPO · Back to game','עברית','Who knows the crew best?','Team socials, birthdays, bachelor and bachelorette parties or family gatherings. Scan to join on your phone, no installation or account required.','Pilot for up to 24 participants','Add your name and logo, pick a question pack and include up to ten prompts. The host sets the pace and projects live scores and a winning podium.','Pricing by quote. Arrange a technical check and event-day support in advance. Standard play stays free.','Privacy and security','Share the room code only with guests. Names, logos, questions and scores can appear on screen. Use nicknames, keep sensitive information out of prompts and keep control of the host device.','Privacy','Terms','Plan an event','Name and event','Approximate date and headcount','Anything else?','Open email draft','Send from your email app to submit your request. You can also write directly to'];
+ document.querySelectorAll('nav a,h1,p,h2,section:first-of-type a,label,button,small').forEach((n,i)=>n.firstChild.nodeValue=copy[i])
+}
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault();const body=Array.from(document.querySelectorAll('label'),l=>l.textContent+' — '+l.lastElementChild.value).join('\n');
+ location.href='mailto:eranakiva.ugc@gmail.com?subject=MIPO%20Events&body='+encodeURIComponent(body)
+}
+</script></html>

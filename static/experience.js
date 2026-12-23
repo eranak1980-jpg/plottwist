@@ -138,8 +138,8 @@
   el('scorePanel').addEventListener('pointerdown',()=>{panelPinned=true;clearTimeout(autoTimer)});
   el('scorePanel').addEventListener('focusin',()=>{panelPinned=true;clearTimeout(autoTimer)});
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closeScores()});
-  function ranked(d){const ids=d.tiebreak?.contenders||[];return [...d.players].sort((a,b)=>(ids.length?(Number(ids.includes(b.id))-Number(ids.includes(a.id))):0)||b.score-a.score||a.id-b.id)}
-  function leaders(d){const list=ranked(d).filter(p=>!d.tiebreak?.contenders?.length||d.tiebreak.contenders.includes(p.id));return list.filter(p=>p.score===list[0]?.score)}
+  function ranked(d){const ids=d.tiebreak?.contenders||[];return [...d.players].sort((a,b)=>(ids.length?(Number(ids.includes(b.id))-Number(ids.includes(a.id))):0)||b.score-a.score||(d.speed_ranked?0:a.id-b.id))}
+  function leaders(d){if(d.speed_ranked)return d.players.filter(p=>d.winner_ids.includes(p.id));const list=ranked(d).filter(p=>!d.tiebreak?.contenders?.length||d.tiebreak.contenders.includes(p.id));return list.filter(p=>p.score===list[0]?.score)}
   function autoScores(d){
     if(d.status!=='playing'||!d.reveal||(d.round+1)%4!==0)return;
     const key=d.code+'_'+d.image_run+'_'+d.round;
@@ -154,7 +154,7 @@
     const key=JSON.stringify([list.map(p=>[p.id,p.name,p.score]),lang(),d.me?.id]);
     if(key!==lastScores){lastScores=key;
       el('scoreBar').innerHTML='<span class="scoreCaption">'+safe(L()[2])+' ▴</span><span class="scoreChips">'+front.map(p=>'<span class="scoreChip '+(p.id===d.me?.id?'isMe':'')+'"><span class="scoreName">'+safe(p.name)+'</span><strong>'+p.score+'</strong></span>').join('')+'</span>';
-      el('scoreRows').innerHTML=list.map(p=>'<div class="dockScoreRow"><span class="dockRank">'+(1+list.filter(x=>x.score>p.score).length)+'</span><span class="dockName">'+safe(p.name)+'</span>'+((d.winner_ids||leaders(d).map(x=>x.id)).includes(p.id)?'<span aria-hidden="true">🏆</span>':'')+'<strong>'+p.score+'</strong></div>').join('');
+      el('scoreRows').innerHTML=list.map(p=>'<div class="dockScoreRow"><span class="dockRank">'+(1+(d.speed_ranked?list.indexOf(p):list.filter(x=>x.score>p.score).length))+'</span><span class="dockName">'+safe(p.name)+'</span>'+((d.winner_ids||leaders(d).map(x=>x.id)).includes(p.id)?'<span aria-hidden="true">🏆</span>':'')+'<strong>'+p.score+'</strong></div>').join('');
     }
     el('scorePanelTitle').textContent=leaders(d).length>1?L()[11]:L()[2];el('closeScores').textContent=L()[3];el('scorePanel').setAttribute('aria-label',L()[2]);
     autoScores(d);
@@ -422,7 +422,7 @@
   window.openNewGameOptions=openNewGameOptions;
   el('newGameClose').onclick=closeNewGame;el('newGameCancel').onclick=closeNewGame;newGameOverlay.onclick=e=>{if(e.target===newGameOverlay)closeNewGame()};
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(chatOpen)closeChat();if(!newGameOverlay.classList.contains('hidden'))closeNewGame()}});
-  el('freshGameBtn').onclick=()=>{writeStored('kyc',{});s={};stateSig='';window.lastState=null;location.href='/?new=1'};
+  el('freshGameBtn').onclick=()=>{closeNewGame();writeStored('kyc',{});s={};stateSig='';window.lastState=null;location.href='/?new=1'};
   async function createFreshRoom(button,labelNode){const b=button,old=labelNode.textContent;b.disabled=true;labelNode.textContent=F().creating;try{const oldCode=s.code,result=await window.req('/api/'+encodeURIComponent(oldCode)+'/freshroom',{host:s.host});if(result.code&&result.code!==oldCode){s.code=result.code;save();setChatRoom(result.code);history.replaceState({},'',typeof window.mipoRoomUrl==='function'?window.mipoRoomUrl(result.code):location.pathname+'?code='+encodeURIComponent(result.code))}stateSig='';heroAsked=-1;sessionStorage.removeItem('how_'+oldCode);sessionStorage.removeItem('how_'+s.code);closeNewGame();toast(F().created);await load();setTimeout(showHowTo,80)}catch(_){toast(F().failed)}finally{b.disabled=false;labelNode.textContent=old}}
   el('keepGameBtn').onclick=()=>createFreshRoom(el('keepGameBtn'),el('keepGameLabel'));
   el('replayBtn').onclick=()=>createFreshRoom(el('replayBtn'),el('replayBtn'));
