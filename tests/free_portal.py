@@ -28,6 +28,21 @@ def state(room):return req(f"/api/state/{room['code']}?token={room['token']}&hos
 try:
     p=req('/api/pricing');assert p['free_play'] and p['total_cents']==0 and not p['checkout_enabled']
     assert 'window.MIPO_CONFIG={"freePlay": true}' in req('/')
+    event={'name':'Acme','kind':'team','questions':['Who brings snacks?']}
+    payload={'name':'Host','event':event,'rounds':18}
+    req('/api/create',payload,403)
+    os.environ['MIPO_EVENTS']='1'
+    req('/api/create',{**payload,'event':{**event,'questions':['Who?']*11}},400)
+    company=req('/api/create',payload)
+    os.environ.pop('MIPO_EVENTS')
+    for i in range(19):
+        req('/api/join',{'code':company['code'],'name':f'Guest {i}'})
+    assert state(company)['event_name']=='Acme'
+    req(f"/api/{company['code']}/start",{'host':company['host']})
+    card=state(company)
+    assert card['question']=='Who brings snacks?' and len(card['options'])==20
+    req(f"/api/{company['code']}/skip",{'host':company['host']})
+    assert 'meeting' in state(company)['question']
     assert '$5.99' not in req('/play-mipo')
     assert 'Start a free game' in req('/checkout')
     room=req('/api/create',{'name':'Alex','client_id':'short','rounds':18,'ai_images_enabled':True,'save_for_checkout':True})

@@ -32,7 +32,7 @@ def retention_cleanup(c):
  analytics_cutoff=(datetime.now(timezone.utc)-timedelta(days=426)).isoformat()
  old=[r['id'] for r in c.execute('SELECT id FROM games WHERE created<?',(game_cutoff,)).fetchall()]
  for gid in old:
-  c.execute("UPDATE games SET answer='',round_card='',memory='[]',custom_context='',custom_questions='[]',prize='' WHERE id=?",(gid,))
+  c.execute("UPDATE games SET answer='',event_data='',round_card='',memory='[]',custom_context='',custom_questions='[]',prize='' WHERE id=?",(gid,))
   c.execute("UPDATE players SET photo_data='',name='Player ' || id WHERE game_id=?",(gid,))
   for table in ('guesses','hero_scenes','instant_scenes','image_jobs','chat_messages','match_answers','question_feedback'):
    c.execute('DELETE FROM '+table+' WHERE game_id=?',(gid,))
@@ -81,6 +81,12 @@ def cn():
   from psycopg.rows import dict_row
   return CompatConn(psycopg.connect(DATABASE_URL,row_factory=dict_row,connect_timeout=10),True)
  c=sqlite3.connect(DB,timeout=30);c.row_factory=sqlite3.Row;c.execute('PRAGMA busy_timeout=30000');return CompatConn(c,False)
+import mipo_events
+if USE_PG:
+ from psycopg_pool import ConnectionPool
+ from psycopg.rows import dict_row
+ request_pool=ConnectionPool(DATABASE_URL,min_size=0,max_size=10,timeout=8,max_idle=60,
+    kwargs={'row_factory':dict_row,'connect_timeout':6},check=ConnectionPool.check_connection)
 class request_connection:
  """Reuse one physical DB connection for all small queries in an HTTP request."""
  def __enter__(self):
@@ -89,7 +95,7 @@ class request_connection:
   if USE_PG:
    import psycopg
    from psycopg.rows import dict_row
-   raw=psycopg.connect(DATABASE_URL,row_factory=dict_row,connect_timeout=10);pg=True
+   raw=request_pool.getconn();pg=True
   else:
    raw=sqlite3.connect(DB,timeout=30);raw.row_factory=sqlite3.Row;raw.execute('PRAGMA busy_timeout=30000');pg=False
   _DB_LOCAL.connection=(raw,pg);return self
@@ -100,9 +106,13 @@ class request_connection:
     if _ and _[0]:raw.rollback()
     else:raw.commit()
    finally:
-    raw.close();delattr(_DB_LOCAL,'connection')
+    delattr(_DB_LOCAL,'connection')
+    if _pg:request_pool.putconn(raw)
+    else:raw.close()
 AVATARS=('😎','🦊','🐼','🦁','🐸','🦄','🐯','🐨','🤖','👽','🐙','🐧')
 def init_round_features(c):
+ if c.pg:c.execute("ALTER TABLE games ADD COLUMN IF NOT EXISTS event_data TEXT DEFAULT ''")
+ elif 'event_data' not in {r['name'] for r in c.execute('PRAGMA table_info(games)').fetchall()}:c.execute("ALTER TABLE games ADD COLUMN event_data TEXT DEFAULT ''")
  c.execute("CREATE TABLE IF NOT EXISTS round_clocks(game_id BIGINT,image_run INTEGER,round_no INTEGER,deadline DOUBLE PRECISION,PRIMARY KEY(game_id,image_run,round_no))")
 def round_deadline(g):
  if g['status']!='playing':return None
@@ -569,7 +579,7 @@ def qdata(g,ps):
   if sub:return card['type'],card['text'],card['options'],sub
  typ,text,opts,sub=build_qdata(g,ps)
  identity=question_key(text,ps)
- if sub and game_language(g)=='he':text,opts=gender_card(text,opts,typ,sub,ps)
+ if typ!='event' and sub and game_language(g)=='he':text,opts=gender_card(text,opts,typ,sub,ps)
  if sub and g['status']=='playing':
   card=dict(key=key,subject=sub['id'],type=typ,text=text,options=opts,identity=identity)
   with cn() as c:
@@ -586,6 +596,10 @@ def build_qdata(g,ps):
  sub=next((p for p in ps if p['id']==order[(rn-tb['start'])%len(order)]),None) if order else (ps[rn%len(ps)] if ps else None)
  if not sub:sub=ps[rn%len(ps)] if ps else None
  lang=game_language(g)
+ event=mipo_events.settings(g)
+ if event and not tb and sub and g['status']=='playing':
+  card=mipo_events.card(event,ps,rn,lang=='he')
+  if card:return 'event',*card,sub
  used={e.get('question_key') or question_key(e.get('question',''),ps) for e in mem(g)}|past_question_keys(ps)
  seed=sum(ord(ch) for ch in str(g['code']))+rn*7
  if g['access_kind']=='crazygames':
@@ -801,7 +815,7 @@ class H(BaseHTTPRequestHandler):
  def F(self,p):
   try:b=p.read_bytes()
   except:return self.send_error(404)
-  if p.name=='kyc.html':b=b.replace(b'<head>',('<head><script>window.MIPO_CONFIG='+json.dumps({'freePlay':free_play()})+';</script>').encode(),1)
+  if p.name=='kyc.html':b=b.replace(b'<head>',('<head><script>window.MIPO_CONFIG='+json.dumps({'freePlay':free_play(),**({'events':True} if free_play() and mipo_events.enabled() else {})})+';</script>').encode(),1)
   self.send_response(200);self.send_header('Content-Type',mimetypes.guess_type(str(p))[0] or 'text/plain');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
  def do_GET(self):
   if urlparse(self.path).path.startswith('/api/'):
@@ -933,7 +947,7 @@ class H(BaseHTTPRequestHandler):
    presence={x['id']:(True if me and x['id']==me['id'] else recently_seen(x)) for x in ps}
    return self.J({
     'deadline':deadline,'server_time':time.time(),'round_points':round_points(g),'timed_out':expired,'avatar_choices':AVATARS,
-    'code':g['code'],'status':g['status'],'round':g['round_no'],'total':total_rounds(g),'is_host':is_host,
+    'event_name':mipo_events.settings(g).get('name',''),'code':g['code'],'status':g['status'],'round':g['round_no'],'total':total_rounds(g),'is_host':is_host,
     'adult_required':adult_required(state_topics,g['spice']),'adults_ready':all(x['adult_confirmed'] for x in ps if x['active']),
     'me':{'adult_confirmed':bool(me['adult_confirmed']),'id':me['id'],'name':me['name'],'gender':me['gender'],'avatar':me['avatar'],'score':me['score'],'has_photo':bool(me['photo_data'])} if me else None,
     'players':[{'id':x['id'],'name':x['name'],'gender':x['gender'],'avatar':x['avatar'],'score':x['score'],'active':bool(int(x['active'] if x['active'] is not None else 1)),'connected':bool(presence.get(x['id'])),'can_continue_without':bool(is_host and g['status']=='playing' and int(x['active'] if x['active'] is not None else 1)==1 and (not me or x['id']!=me['id']) and not presence.get(x['id'])),'has_photo':bool(x['photo_data']),'photo_url':player_photo_url(g['code'],x)} for x in ps],
@@ -1035,12 +1049,18 @@ class H(BaseHTTPRequestHandler):
    if not name:return self.J({'error':'name_required'},400)
    co=code5();ht=secrets.token_urlsafe(16);pt=secrets.token_urlsafe(16);ts=d.get('topics',[]);ts=ts if isinstance(ts,list) else [];ctx=str(d.get('context','')).strip()[:700];sp=max(1,min(3,int(d.get('spice',1) or 1)));prize=str(d.get('prize','')).strip()[:180];rounds=max(6,min(30,int(d.get('rounds',12) or 12)));client_id=str(d.get('client_id','')).strip()[:120];language=normalize_language(d.get('language','en'))
    if client_id.startswith('cg:'):name=portal_name(name);ts=[t for t in ts if t not in ADULT_TOPICS];ctx='';sp=1;prize=''
+   event_data=''
+   if d.get('event') is not None:
+    if not free_play() or not mipo_events.enabled() or client_id.startswith('cg:'):return self.J({'error':'events_disabled'},403)
+    try:event_data=mipo_events.validate(d['event'],rounds)
+    except ValueError:return self.J({'error':'invalid_event'},400)
    adult=adult_required(ts,sp)
    if adult and not d.get('adults_confirmed'):return self.J({'error':'adults_confirmation_required'},400)
    with cn() as c:
     if USE_PG:gid=c.execute('INSERT INTO games(code,host,topics,custom_context,spice,prize,rounds,adults_confirmed,language,created) VALUES(?,?,?,?,?,?,?,?,?,?) RETURNING id',(co,ht,json.dumps(ts,ensure_ascii=False),ctx,sp,prize,rounds,1 if adult else 0,language,now())).fetchone()['id']
     else:gid=c.execute('INSERT INTO games(code,host,topics,custom_context,spice,prize,rounds,adults_confirmed,language,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(co,ht,json.dumps(ts,ensure_ascii=False),ctx,sp,prize,rounds,1 if adult else 0,language,now())).lastrowid
     c.execute('UPDATE games SET ai_images_enabled=? WHERE id=?',(int(not free_play() and not client_id.startswith('cg:') and d.get('ai_images_enabled',False) is True),gid))
+    if event_data:c.execute('UPDATE games SET event_data=? WHERE id=?',(event_data,gid))
     access={'access_kind':'free','max_rounds':30}
     if free_play() or client_id.startswith('cg:'):
      access={'owner_key':commerce.owner_key(('free:'+client_id).ljust(12,'_')),'access_kind':'crazygames' if client_id.startswith('cg:') else 'free','entitlement_id':'','max_rounds':30}
@@ -1093,6 +1113,7 @@ class H(BaseHTTPRequestHandler):
        c.execute("UPDATE players SET active=1,last_seen=?,client_id=CASE WHEN client_id='' THEN ? ELSE client_id END WHERE id=?",(now(),client_id,existing['id']))
        payload={'code':g['code'],'token':existing['token'],'name':existing['name'],'recovered':True}
      elif g['status']!='lobby':payload,status={'error':'started'},409
+     elif g['event_data'] and len(room_players)>=24:payload,status={'error':'room_full'},409
      elif g['access_kind']=='crazygames' and sum(int(x['active'] or 0)==1 for x in room_players)>=6:payload,status={'error':'room_full'},409
      else:
       tok=secrets.token_urlsafe(16)
@@ -1442,7 +1463,7 @@ def _background_startup():
 def run():
  # Bind the HTTP port before loading the optional image runtime. On Render this
  # makes /health and the landing page available while the heavy model warms.
- init();server=ThreadingHTTPServer(('0.0.0.0',int(os.getenv('PORT','5000'))),H)
+ init();ThreadingHTTPServer.request_queue_size=64;server=ThreadingHTTPServer(('0.0.0.0',int(os.getenv('PORT','5000'))),H)
  Thread(target=_background_startup,daemon=True).start();server.serve_forever()
 
 
