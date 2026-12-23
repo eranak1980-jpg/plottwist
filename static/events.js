@@ -26,6 +26,9 @@
  body :is(.howOverlay,.scoreOverlay,.exampleOverlay){backdrop-filter:none;background:#4c33654a}
  body .toast{box-sizing:border-box}
  }`;
+ let logo='',processing=false;
+ const info=add('a','forEvents',el('home'));info.href='/events';info.hidden=crazygamesMode;
+ info.style.cssText='text-align:center;margin:18px auto;color:#6731ae;font-weight:bold';
  const intro=add('p','introFacts',el('home'));el('createModeBtn').parentElement.before(intro);
  const demo=add('button','solo',el('home'));el('exampleRoundBtn').style.display='none';
  const dialog=add('dialog','practice',document.body);
@@ -38,16 +41,37 @@
   intro.textContent=tr('2–6 שחקנים · כ־10–15 דקות ל־18 שאלות. בסוף מגלים מי מכיר את החבורה הכי טוב, עם דירוג ותארים.','2–6 players · About 10–15 minutes for 18 rounds. Finish with a podium and a title for everyone.');
   demo.textContent=tr('לנסות לבד · 4 סיבובים','Try solo · 4 rounds');
   project.textContent=tr('פתיחת מסך למקרן','Open projector view');
+  info.textContent=tr('לחברות ואירועים ←','Companies & events →');
   if(eventForm.hidden)return;
-  const values=[...eventForm.querySelectorAll('select,input,textarea')].map(n=>n.value);
+  const values=[...eventForm.querySelectorAll('select,input:not([type=file]),textarea')].map(n=>n.value);
   eventForm.innerHTML='<label>'+tr('סוג משחק','Game type')+'<select id="eventKind">'+['','team','birthday','party','family'].map((v,i)=>'<option value="'+v+'">'+tr(['רגיל','חברה וגיבוש','יום הולדת','רווקים ורווקות','משפחה'],['Classic','Team building','Birthday','Bachelor / Bachelorette','Family'])[i]+'</option>').join('')+'</select></label><div id="eventFields"><label>'+tr('שם האירוע · עד 24 משתתפים','Event name · Up to 24 players')+'<input id="eventName" maxlength="60"></label><label>'+tr('עד 10 שאלות ״מי הכי״, שאלה בכל שורה, עד 140 תווים','Up to 10 “Who is most likely” questions, one per line, 140 characters each')+'<textarea id="eventQuestions"></textarea></label></div>';
-  eventForm.querySelectorAll('select,input,textarea').forEach((n,i)=>n.value=values[i]||'');
+  eventForm.querySelectorAll('select,input:not([type=file]),textarea').forEach((n,i)=>n.value=values[i]||'');
+  const label=add('label','',el('eventFields'));
+  label.textContent=tr('לוגו לאירוע · אופציונלי','Event logo · optional');
+  const upload=add('input','logoFile',label);upload.type='file';upload.accept='image/png,image/jpeg,image/webp';
+  const preview=add('img','logoPreview',label);preview.width=90;preview.hidden=!logo;if(logo)preview.src=logo;
+  upload.onchange=async()=>{
+   logo='';preview.hidden=true;
+   const file=upload.files[0];if(!file)return;
+   processing=true;upload.disabled=true;
+   try{
+    if(file.size>6000000)throw Error();
+    const pic=await createImageBitmap(file);
+    const scale=Math.min(1,320/Math.max(pic.width,pic.height)),canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(pic.width*scale));canvas.height=Math.max(1,Math.round(pic.height*scale));
+    const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(pic,0,0,canvas.width,canvas.height);pic.close();
+    logo=canvas.toDataURL('image/jpeg',0.8);preview.src=logo;preview.hidden=false
+   }catch{upload.value='';toast(tr('יש לבחור תמונה עד 6 מ״ב','Choose an image up to 6 MB'))}
+   finally{processing=false;upload.disabled=false}
+  };
   el('eventKind').onchange=()=>el('eventFields').hidden=!el('eventKind').value;el('eventKind').onchange()
  }
  labels();new MutationObserver(labels).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  const create=window.createGame;
  window.createGame=function(){
   if(el('eventKind')?.value){
+   if(processing)return toast(tr('הלוגו בטעינה','Loading logo'));
    const name=el('eventName').value.trim(),questions=lines();
    if(!name||questions.length>Math.min(10,rounds)||questions.some(q=>q.length>140))return toast(tr('נא למלא שם ולבדוק את מספר השאלות ואורכן','Check event name, question count and length'));
   }
@@ -56,7 +80,7 @@
  function lines(){return el('eventQuestions').value.split('\n').map(q=>q.trim()).filter(Boolean)}
  const request=window.req;
  window.req=function(path,b){
-  if(path==='/api/create'&&el('eventKind')?.value)b={...b,event:{kind:el('eventKind').value,name:el('eventName').value.trim(),questions:lines()}};
+  if(path==='/api/create'&&el('eventKind')?.value)b={...b,event:{kind:el('eventKind').value,name:el('eventName').value.trim(),questions:lines(),logo}};
   return request(path,b)
  };
  if(!crazygamesMode){
@@ -66,6 +90,7 @@
     await navigator.share({title:'MIPO',text:copy.share_text||'Play MIPO',url});
     return toast(tr('השיתוף הושלם','Shared'))
    }catch(e){if(e.name==='AbortError')return}
+   toast(tr('מעתיקים את הקישור…','Copying link…'));
    try{await navigator.clipboard.writeText(url);toast(tr('הקישור הועתק','Link copied'))}
    catch{prompt(tr('העתקת קישור','Copy link'),url)}
   };
@@ -74,29 +99,37 @@
  function standings(players){
   const list=players.filter(p=>p.active!==false).sort((a,b)=>b.score-a.score);
   return list.map((p,i)=>{
-   const rank=[...new Set(list.map(x=>x.score))].indexOf(p.score)+1;
+   const rank=i+1;
    const award=rank===1?tr('אליפות החבורה','Crew champion'):tr(['מומחיות בהפתעות','חוש שישי','כוכב הרגע האחרון','אלוף הטוויסטים','מלך הדרמה'][i%5],['Wildcard','Sixth sense','Last-minute legend','Twist master','Drama royalty'][i%5]);
    return (rank===1?'🏆 ':'')+rank+'. '+p.name+' · '+p.score+' — '+award
   })
  }
  demo.onclick=()=>{
-  let round=0;
-  const people=[tr('אני','You'),tr('נועה','Mia'),tr('דן','Dan')].map(name=>({name,score:0}));
+  let round=0;let began;
+  const people=[tr('אני','You'),tr('נועה','Mia'),tr('דן','Dan')].map(name=>({name,score:0,elapsed:0}));
   const cards=tr([['מה הכי מפחיד את נועה?','עכבישים','טיסות','קריוקי'],['מה דן יביא לאי בודד?','גיטרה','מטען','ערסל'],['מה ההזמנה הקבועה שלך?','פיצה','סושי','המבורגר'],['מה נועה עושה כשיש פקק?','שרה','מתקשרת לחבר','מחפשת קיצור']], [['What scares Mia most?','Spiders','Flying','Karaoke'],['What would Dan bring to a desert island?','Guitar','Charger','Hammock'],['Your go-to order?','Pizza','Sushi','Burger'],['What does Mia do in traffic?','Sing','Call a friend','Find a shortcut']]);
   function draw(){
    dialog.innerHTML='<button class="mini" aria-label="Close">×</button><p>'+tr('הדגמה עם שחקנים מדומים','Demo with simulated players')+'</p>';
    dialog.querySelector('button').onclick=()=>dialog.close();
    if(round===4){
     add('h2','demoEnd',dialog).textContent=tr('דירוג סופי','Final scores');
-    standings(people).forEach(line=>add('p','',dialog).textContent=line);
+    standings(people.slice().sort((a,b)=>a.elapsed-b.elapsed)).forEach(line=>add('p','',dialog).textContent=line);
+    const again=add('button','again',dialog);again.textContent=tr('שחק שוב','Play again');again.onclick=()=>{dialog.close();demo.click()};
+    if(!crazygamesMode){
+     const send=add('button','demoShare',dialog);send.textContent=tr('שיתוף הדגמה בוואטסאפ','Share demo on WhatsApp');
+     send.onclick=()=>window.open('https://wa.me/?text='+encodeURIComponent('MIPO · '+tr('הדגמה','Demo')+'\n'+Array.from(dialog.querySelectorAll('h2 ~ p'),m=>m.textContent).join('\n')+'\n'+location.origin+'/?new=1'),'_blank','noopener')
+    }
     const b=add('button','demoStart',dialog);b.className='primary';b.textContent=tr('יצירת משחק עם חברים','Host a game');b.onclick=()=>{dialog.close();mode('create')};return
    }
+   began=performance.now();
    const [q,...opts]=cards[round],subject=[1,2,0,1][round];
    add('h2','',dialog).textContent=(round+1)+'/4 · '+q;
    add('p','',dialog).textContent=subject?tr('מה התשובה הסודית?','Guess the secret answer'):tr('בחרו תשובה סודית','Choose your secret answer');
    const box=add('div','demoOptions',dialog);
    opts.forEach((o,i)=>{
     const b=add('button','',box);b.textContent=o;b.onclick=()=>{
+     people.forEach((p,j)=>p.elapsed+=j?3800+j*700:performance.now()-began);
+
      const answer=subject?[2,0,0,1][round]:i;
      box.textContent=tr('התשובה של ','Answer from ')+people[subject].name+' — '+opts[answer];
      people.forEach((p,j)=>{
@@ -111,6 +144,30 @@
   }
   draw();dialog.showModal()
  };
+ const brand=add('img','eventBrand',el('game'));title.before(brand);brand.hidden=true;
+ brand.style.cssText='max-height:90px;max-width:70%;margin:auto';
+ const panel=add('div','controls',el('game'));project.after(panel);
+ add('style','eventStyle',document.head).textContent='body.onBreak :is(#choices,#customAnswer,#next,#skip){display:none!important} #controls{display:flex;flex-wrap:wrap;gap:6px;margin-block:8px} #controls button{flex:1 1 90px;padding:10px} #controls strong{width:100%;text-align:center;color:#6235ac} #forEvents:not([hidden]),#eventBrand:not([hidden]){display:block} #finalPodium[hidden]{display:none!important}';
+ function controls(root,d){
+  root.replaceChildren();if(!d.event_name||d.status!=='playing')return;
+  if(d.paused)add('strong','',root).textContent=tr('⏸ הפסקה · ממתינים למנחה','⏸ Paused by host');
+  if(!d.is_host)return;
+  function button(action,label,confirmText){
+   const b=add('button','ev-'+action,root);b.textContent=label;
+   if(root!==panel)b.style.cssText='font:600 20px system-ui;color:white;background:#6333ba;border:none;border-radius:12px;padding:12px 22px;margin:8px;cursor:pointer';
+   b.onclick=async()=>{
+    if(confirmText&&!root.ownerDocument.defaultView.confirm(confirmText))return;
+    if(d.code!==s.code)return;
+    b.disabled=true;
+    try{await req('/api/'+s.code+'/'+action,{host:s.host,round:d.round,image_run:d.image_run})}
+    catch{toast(copy.retry)}
+    finally{stateSig='';await load();b.disabled=false}
+   }
+  }
+  if(!d.reveal)button(d.paused?'resume':'pause',d.paused?tr('המשך','Resume'):tr('השהה','Pause'));
+  if(!d.paused)button(d.reveal?'next':'skip',tr('הבא','Next'),!d.reveal&&tr('לדלג על השאלה לפני שכולם ענו?','Skip before everyone answers?'));
+  button('end-event',tr('סיום אירוע','End event'),tr('לסיים עכשיו עם הניקוד הנוכחי?','Finish now with the current scores?'))
+ }
  let screenWindow;
  function display(d){
   if(!screenWindow||screenWindow.closed)return;
@@ -118,6 +175,11 @@
   doc.documentElement.dir=document.documentElement.dir;
   doc.body.style.cssText='font: bold clamp(26px,3vw,60px) system-ui;text-align:center;color:#45227e;background:#fcf8ff;white-space:pre-line;overflow-wrap:anywhere';
   doc.body.textContent='MIPO · '+d.event_name+' · '+d.code;
+  if(d.event_logo){const mark=add('img','mark',doc.body);mark.src=location.origin+d.event_logo;mark.style.cssText='display:block;margin:auto;max-height:10vh;max-width:40vw'}
+  if(d.status==='lobby'){
+   const qr=add('img','qr',doc.body);qr.src=location.origin+'/event-qr/'+encodeURIComponent(d.code);qr.alt=tr('סרקו להצטרפות','Scan to join');qr.style.cssText='display:block;margin:auto;width:min(40vh,70vw)';
+  }
+  controls(add('div','hostControls',doc.body),d);
   const line=doc.createElement('h2');
   line.style.cssText='font-size:1em;margin:2vh';
   const playing=d.status==='playing';
@@ -131,18 +193,51 @@
   for(const item of items){
    const cell=doc.createElement('div');cell.style.cssText='background:#ede4ff;padding:1vh;border-radius:12px';cell.textContent=item;grid.append(cell)
   }
-  doc.body.append(grid)
+  doc.body.append(grid);
+  if(playing&&!d.reveal){
+   const scores=add('div','liveScores',doc.body);scores.style.cssText='margin-top:2vh;color:#543b75;font-size:clamp(16px,1.5vw,30px)';
+   scores.textContent=tr('ניקוד חי','Live scores')+' · '+d.players.filter(p=>p.active).sort((a,b)=>b.score-a.score).map(p=>p.name+' '+p.score).join('  |  ')
+  }
  }
  project.onclick=()=>{screenWindow=window.open('','_blank');if(screenWindow)display(window.lastState);else toast(tr('יש לאפשר חלונות קופצים','Allow pop-ups'))};
  const awards=add('section','awards',el('finish'));el('finishTitle').after(awards);
+ const soloLobby=add('section','soloLobby',el('game'));
+ el('inviteCard').after(soloLobby);
+ soloLobby.hidden=true;
+ function lobbyHelp(d){
+  soloLobby.hidden=!(d.status==='lobby'&&d.is_host&&d.players.filter(p=>p.active).length===1);
+  if(soloLobby.hidden)return;
+  soloLobby.replaceChildren();
+  add('p','waitReason',soloLobby).textContent=tr('ממתינים לעוד שחקן אחד לפחות. אפשר לשלוח הזמנה לחברים.','Waiting for at least one more player. Share your invitation.');
+  if(el('start')){el('start').disabled=true;el('start').setAttribute('aria-describedby','waitReason')}
+  if(crazygamesMode||!window.MIPO_CONFIG?.freePlay)return;
+  const reason=add('button','waitingStart',soloLobby);
+  reason.textContent=tr('התחלה · נדרשים שני שחקנים','Start · needs two players');reason.disabled=true;
+  reason.setAttribute('aria-describedby','waitReason');
+  if(el('start'))el('start').hidden=true;
+  const bots=add('button','bots',soloLobby);
+  bots.textContent=tr('🤖 הוספת שני בוטים והתחלת משחק','🤖 Add two bots and start');
+  bots.onclick=async()=>{
+   bots.disabled=true;
+   try{
+    await req('/api/'+s.code+'/bots',{host:s.host});
+    await start()
+   }catch{bots.disabled=false;toast(copy.retry);await load()}
+  }
+ }
  const render=window.render;
  window.render=function(d){
-  render(d);
+  render(d);lobbyHelp(d);
+  brand.hidden=!d.event_logo;if(d.event_logo&&brand.getAttribute('src')!==d.event_logo)brand.src=d.event_logo;
+  document.body.classList.toggle('onBreak',!!d.paused);controls(panel,d);
   title.textContent=d.event_name||'';title.hidden=!d.event_name;
   project.hidden=!(d.event_name&&d.is_host);
   if(!project.hidden)try{display(d)}catch{screenWindow=null}
   if(d.status!=='finished')return;
   const lines=standings(d.players);awards.replaceChildren();
+  if(d.speed_ranked&&d.players.filter(x=>d.players[0].score===x.score).length>1)
+   add('small','tieNote',awards).textContent=tr('שוויון בנקודות הוכרע לפי מהירות התשובות. בשוויון מוחלט קובע סדר ההצטרפות.','Ties use response speed, then join order.');
+  if(d.is_host)awards.append(el('replayBtn'));
   lines.forEach(line=>add('p','',awards).textContent=line);
   if(!crazygamesMode){
    const b=add('button','sendResults',awards);b.textContent=tr('שיתוף התוצאות בוואטסאפ','Share results on WhatsApp');

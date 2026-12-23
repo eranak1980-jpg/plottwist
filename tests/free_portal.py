@@ -43,6 +43,28 @@ try:
     assert card['question']=='Who brings snacks?' and len(card['options'])==20
     req(f"/api/{company['code']}/skip",{'host':company['host']})
     assert 'meeting' in state(company)['question']
+    card=state(company)
+    route='/api/'+company['code']+'/'
+    auth=dict(host=company['host'],round=card['round'],image_run=card['image_run'])
+    req(route+'pause',dict(auth,host='wrong'),403)
+    req(route+'pause',auth)
+    assert state(company)['paused'] and not state(company)['reveal']
+    req(route+'skip',auth,409)
+    req(route+'resume',auth)
+    assert state(company)['deadline']>=card['deadline']
+    req(route+'end-event',auth)
+    final=state(company)
+    assert final['status']=='finished' and len(final['winner_ids'])==1
+    solo=req('/api/create',dict(name='Solo'))
+    route='/api/'+solo['code']+'/'
+    req(route+'bots',dict(host=solo['host']))
+    req(route+'start',dict(host=solo['host']))
+    for i in range(3):
+        card=state(solo)
+        move='answer' if card['subject']['id']==card['me']['id'] else 'guess'
+        req(route+move,{'token':solo['token'],move:card['options'][0]})
+        assert state(solo)['reveal']
+        req(route+'next',dict(host=solo['host']))
     assert '$5.99' not in req('/play-mipo')
     assert 'Start a free game' in req('/checkout')
     room=req('/api/create',{'name':'Alex','client_id':'short','rounds':18,'ai_images_enabled':True,'save_for_checkout':True})

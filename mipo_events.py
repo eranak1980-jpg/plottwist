@@ -39,7 +39,7 @@ def validate(raw, rounds):
         raise ValueError
     if any(not isinstance(q,str) or not 1 <= len(q.strip()) <= 140 for q in questions):
         raise ValueError
-    return json.dumps(dict(kind=raw['kind'],name=name.strip(),questions=questions),ensure_ascii=False)
+    return json.dumps(dict(kind=raw['kind'],name=name.strip(),questions=questions,logo=logo_data(raw.get("logo"))),ensure_ascii=False)
 
 def settings(game):
     return json.loads(game['event_data']) if 'event_data' in game.keys() and game['event_data'] else {}
@@ -55,3 +55,27 @@ def card(event, players, index, he):
         question = pack[index-len(custom)][0 if he else 1]
     return question,[p['name'] for p in players]
 
+
+def logo_data(value):
+    if not value:
+        return ''
+    import io, base64
+    from PIL import Image
+    if not isinstance(value,str) or len(value)>120000 or not value.startswith('data:image/jpeg;base64,'):
+        raise ValueError
+    try:
+        with Image.open(io.BytesIO(base64.b64decode(value.split(',')[1],validate=True)),formats=['JPEG']) as im:
+            if max(im.size)>400:
+                raise ValueError
+            result=io.BytesIO()
+            im.convert('RGB').save(result,'JPEG',quality=85)
+        return 'data:image/jpeg;base64,'+base64.b64encode(result.getvalue()).decode('ascii')
+    except (OSError,Image.DecompressionBombError) as e:
+        raise ValueError from e
+
+def invite_png(code):
+    import io, qrcode
+    origin=os.getenv('RENDER_EXTERNAL_URL') or 'https://plottwist-b1du.onrender.com'
+    out=io.BytesIO()
+    qrcode.make(origin.rstrip('/')+'/?code='+code).save(out, format='PNG')
+    return out.getvalue()

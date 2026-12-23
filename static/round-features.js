@@ -6,7 +6,7 @@ function renderRoundFeatures(d){
  if(clockKey!==roundClockKey){roundClockKey=clockKey;roundClockBeeps.clear()}
  let bar=document.getElementById('roundClock');
  if(!bar){bar=document.createElement('div');bar.id='roundClock';bar.style.cssText='padding:12px;border-radius:16px;background:#eee5ff;color:#4b247d;font-weight:800;text-align:center;margin-bottom:12px';document.getElementById('questionCard').prepend(bar)}
- roundClockEnd=performance.now()+Math.max(0,((d.deadline||0)-(d.server_time||0))*1000);roundClockRevealed=d.reveal||d.status!=='playing';
+ roundClockEnd=performance.now()+Math.max(0,((d.deadline||0)-(d.server_time||0))*1000);roundClockRevealed=d.paused||d.reveal||d.status!=='playing';
  bar.hidden=roundClockRevealed;bar.dataset.points=d.round_points||1;updateRoundClock();
  let picker=document.getElementById('avatarPicker');
  if(!picker){picker=document.createElement('section');picker.id='avatarPicker';picker.className='card';document.getElementById('profileDetails').before(picker)}
@@ -34,10 +34,10 @@ setInterval(updateRoundClock,200);
 function renderFinalPodium(d){
  let podium=document.getElementById('finalPodium');
  if(!podium){podium=document.createElement('section');podium.id='finalPodium';podium.setAttribute('aria-label',uiLang==='he'?'פודיום המנצחים':'Winners podium');document.getElementById('finishTitle').after(podium)}
- podium.hidden=d.status!=='finished';if(podium.hidden)return;
- const players=d.players.filter(p=>p.active!==false&&p.active!==0).sort((a,b)=>b.score-a.score||a.id-b.id);
+ podium.style.display='none';podium.hidden=d.status!=='finished';if(podium.hidden)return;
+ const players=d.players.filter(p=>p.active!==false&&p.active!==0).sort((a,b)=>b.score-a.score||(d.speed_ranked?0:a.id-b.id));
  const tiers=[];let lastScore=null,rank=0;
- players.forEach((p,i)=>{if(p.score!==lastScore){rank=i+1;lastScore=p.score}if(rank<=3){let tier=tiers.find(t=>t.rank===rank);if(!tier){tier={rank,players:[]};tiers.push(tier)}tier.players.push(p)}});
+ players.forEach((p,i)=>{if(d.speed_ranked||p.score!==lastScore){rank=i+1;lastScore=p.score}if(rank<=3){let tier=tiers.find(t=>t.rank===rank);if(!tier){tier={rank,players:[]};tiers.push(tier)}tier.players.push(p)}});
  podium.style.cssText='display:flex;align-items:flex-end;justify-content:center;gap:8px;margin:24px 0;direction:ltr';
  if(d.status!=='finished')podium.style.display='none';
  const order={2:0,1:1,3:2};tiers.sort((a,b)=>order[a.rank]-order[b.rank]);

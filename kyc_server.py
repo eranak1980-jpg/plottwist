@@ -34,7 +34,7 @@ def retention_cleanup(c):
  for gid in old:
   c.execute("UPDATE games SET answer='',event_data='',round_card='',memory='[]',custom_context='',custom_questions='[]',prize='' WHERE id=?",(gid,))
   c.execute("UPDATE players SET photo_data='',name='Player ' || id WHERE game_id=?",(gid,))
-  for table in ('guesses','hero_scenes','instant_scenes','image_jobs','chat_messages','match_answers','question_feedback'):
+  for table in ('response_times','guesses','hero_scenes','instant_scenes','image_jobs','chat_messages','match_answers','question_feedback'):
    c.execute('DELETE FROM '+table+' WHERE game_id=?',(gid,))
  c.execute('DELETE FROM analytics_events WHERE created<?',(analytics_cutoff,))
 def adult_required(ts,spice=1):return int(spice or 1)>=3 or bool(ADULT_TOPICS.intersection(set(ts or [])))
@@ -111,6 +111,7 @@ class request_connection:
     else:raw.close()
 AVATARS=('😎','🦊','🐼','🦁','🐸','🦄','🐯','🐨','🤖','👽','🐙','🐧')
 def init_round_features(c):
+ c.execute("CREATE TABLE IF NOT EXISTS response_times(game_id BIGINT,image_run INTEGER,round_no INTEGER,player_id BIGINT,remaining DOUBLE PRECISION,PRIMARY KEY(game_id,image_run,round_no,player_id))")
  if c.pg:c.execute("ALTER TABLE games ADD COLUMN IF NOT EXISTS event_data TEXT DEFAULT ''")
  elif 'event_data' not in {r['name'] for r in c.execute('PRAGMA table_info(games)').fetchall()}:c.execute("ALTER TABLE games ADD COLUMN event_data TEXT DEFAULT ''")
  c.execute("CREATE TABLE IF NOT EXISTS round_clocks(game_id BIGINT,image_run INTEGER,round_no INTEGER,deadline DOUBLE PRECISION,PRIMARY KEY(game_id,image_run,round_no))")
@@ -122,6 +123,36 @@ def round_deadline(g):
   c.execute('INSERT INTO round_clocks(game_id,image_run,round_no,deadline) VALUES(?,?,?,?) ON CONFLICT(game_id,image_run,round_no) DO NOTHING',(g['id'],g['image_run'],g['round_no'],time.time()+30))
   row=c.execute('SELECT deadline FROM round_clocks WHERE game_id=? AND image_run=? AND round_no=?',(g['id'],g['image_run'],g['round_no'])).fetchone()
  return row['deadline']
+def capture_speed(c,g,pid,remaining=None):
+ if remaining is None:
+  row=c.execute('SELECT deadline FROM round_clocks WHERE game_id=? AND image_run=? AND round_no=?',(g['id'],g['image_run'],g['round_no'])).fetchone()
+  remaining=row['deadline']-time.time() if row else 0
+ c.execute('INSERT INTO response_times VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING',(g['id'],g['image_run'],g['round_no'],pid,max(0,min(30,remaining))))
+
+def is_bot(p):
+ return p['token'].startswith('bot.')
+
+def bot_moves(g,ps,sub,opts):
+ if not opts or not sub or g['status']!='playing':return g
+ bots=[p for p in active_players(ps) if is_bot(p)]
+ if not bots:return g
+ deadline=round_deadline(g)
+ if not deadline or deadline<=time.time():return g
+ with cn() as c:
+  if not USE_PG and not c.raw.in_transaction:c.execute('BEGIN IMMEDIATE')
+  live=c.execute("SELECT * FROM games WHERE id=?"+(" FOR UPDATE" if USE_PG else ""),(g['id'],)).fetchone()
+  if live['status']!='playing' or (live['image_run'],live['round_no'])!=(g['image_run'],g['round_no']):return g
+  for bot in bots:
+   pick=secrets.choice(opts)
+   if bot['id']==sub['id']:
+    if live['answer']:continue
+    c.execute("UPDATE games SET answer=? WHERE id=?",(pick,g['id']))
+    g=dict(g,answer=pick)
+   else:
+    if not c.execute("INSERT INTO guesses VALUES(?,?,?,?) ON CONFLICT DO NOTHING",(g['id'],g['round_no'],bot['id'],pick)).rowcount:continue
+   capture_speed(c,g,bot['id'],24)
+ return g
+
 def round_expired(g):
  deadline=round_deadline(g)
  return deadline is not None and time.time()>=deadline
@@ -844,6 +875,20 @@ class H(BaseHTTPRequestHandler):
   if p=='/play-mipo':return self.F(STATIC/'landing.html')
   if p=='/checkout' or p.startswith('/checkout/'):return self.F(STATIC/'checkout.html')
   if p=='/privacy':return self.F(STATIC/'privacy.html')
+  if p=='/events':return self.F(STATIC/'events.html')
+  if p.startswith('/event-logo/'):
+   room=game(p.split('/')[-1])
+   if not room:return self.send_error(404)
+   import base64
+   logo=mipo_events.settings(room).get('logo')
+   if not logo:return self.send_error(404)
+   b=base64.b64decode(logo.split(',')[1])
+   self.send_response(200);self.send_header('Content-Type','image/jpeg');self.send_header('Cache-Control','private,max-age=120');self.send_header('Content-Length',str(len(b)));self.end_headers();return self.wfile.write(b)
+  if p.startswith('/event-qr/'):
+   room=game(p.split('/')[-1])
+   if not room or not room['event_data']:return self.send_error(404)
+   b=mipo_events.invite_png(room['code'])
+   self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Cache-Control','private,max-age=600');self.send_header('Content-Length',str(len(b)));self.end_headers();return self.wfile.write(b)
   if p=='/terms':return self.F(STATIC/'terms.html')
   if p=='/refund':return self.F(STATIC/'refund.html')
   if p=='/sw.js':return self.F(STATIC/'sw.js')
@@ -916,6 +961,7 @@ class H(BaseHTTPRequestHandler):
    q=parse_qs(u.query);tok=q.get('token',[''])[0];host=q.get('host',[''])[0];g=game_for_token(p.split('/')[-1],tok)
    if not g:return self.J({'error':'room_not_found'},404)
    ps=players(g['id']);me=next((x for x in ps if x['token']==tok),None);typ,text,opts,sub=qdata(g,ps)
+   g=bot_moves(g,ps,sub,opts)
    if me and not recently_seen(me,5):
     try:
      with cn() as c:c.execute('UPDATE players SET last_seen=? WHERE id=?',(now(),me['id']))
@@ -932,7 +978,7 @@ class H(BaseHTTPRequestHandler):
     vote_rows=c.execute('SELECT topic,COUNT(*) AS n FROM topic_votes WHERE game_id=? GROUP BY topic ORDER BY n DESC,topic',(g['id'],)).fetchall();state_votes={r['topic']:r['n'] for r in vote_rows}
     my_votes=[r['topic'] for r in c.execute('SELECT topic FROM topic_votes WHERE game_id=? AND player_id=?',(g['id'],me['id'] if me else -1)).fetchall()] if me else []
    guessed={r['player_id']:r['guess'] for r in gs};active_ids={x['id'] for x in ps if int(x['active'] if x['active'] is not None else 1)==1};need=len([x for x in ps if sub and x['id']!=sub['id'] and x['id'] in active_ids]);ready=bool(g['answer']) and len([pid for pid in guessed if pid in active_ids and (not sub or pid!=sub['id'])])>=need
-   deadline=round_deadline(g);expired=deadline is not None and time.time()>=deadline
+   deadline=round_deadline(g);paused=deadline is not None and deadline<0;expired=deadline is not None and not paused and time.time()>=deadline
    ready=ready or expired
    if ready and ensure_round_score(g,ps,guessed,sub):
     ps=players(g['id']);me=next((x for x in ps if x['token']==tok),None)
@@ -944,10 +990,17 @@ class H(BaseHTTPRequestHandler):
    for topic,_count in sorted(state_votes.items(),key=lambda x:(-x[1],x[0])):
     if topic not in state_topics:state_topics.append(topic)
    state_topics=state_topics[:10]
-   presence={x['id']:(True if me and x['id']==me['id'] else recently_seen(x)) for x in ps}
+   presence={x['id']:(True if is_bot(x) or (me and x['id']==me['id']) else recently_seen(x)) for x in ps}
+   win_ids=[p['id'] for p in winners(g,ps)]
+   speed={}
+   if free_play() and g['status']=='finished':
+    with cn() as c:
+     speed={r['player_id']:r['total'] for r in c.execute('SELECT player_id,SUM(remaining) AS total FROM response_times WHERE game_id=? AND image_run=? GROUP BY player_id',(g['id'],g['image_run'])).fetchall()}
+    ps=sorted(ps,key=lambda p:(-p['score'],-speed.get(p['id'],0),p['id']))
+    win_ids=[p['id'] for p in ps if p['id'] in win_ids][:1]
    return self.J({
-    'deadline':deadline,'server_time':time.time(),'round_points':round_points(g),'timed_out':expired,'avatar_choices':AVATARS,
-    'event_name':mipo_events.settings(g).get('name',''),'code':g['code'],'status':g['status'],'round':g['round_no'],'total':total_rounds(g),'is_host':is_host,
+    'speed_ranked':free_play() and g['status']=='finished','deadline':deadline,'server_time':time.time(),'round_points':round_points(g),'timed_out':expired,'avatar_choices':AVATARS,
+    'paused':paused,'event_logo':'/event-logo/'+g['code'] if mipo_events.settings(g).get('logo') else '','event_name':mipo_events.settings(g).get('name',''),'code':g['code'],'status':g['status'],'round':g['round_no'],'total':total_rounds(g),'is_host':is_host,
     'adult_required':adult_required(state_topics,g['spice']),'adults_ready':all(x['adult_confirmed'] for x in ps if x['active']),
     'me':{'adult_confirmed':bool(me['adult_confirmed']),'id':me['id'],'name':me['name'],'gender':me['gender'],'avatar':me['avatar'],'score':me['score'],'has_photo':bool(me['photo_data'])} if me else None,
     'players':[{'id':x['id'],'name':x['name'],'gender':x['gender'],'avatar':x['avatar'],'score':x['score'],'active':bool(int(x['active'] if x['active'] is not None else 1)),'connected':bool(presence.get(x['id'])),'can_continue_without':bool(is_host and g['status']=='playing' and int(x['active'] if x['active'] is not None else 1)==1 and (not me or x['id']!=me['id']) and not presence.get(x['id'])),'has_photo':bool(x['photo_data']),'photo_url':player_photo_url(g['code'],x)} for x in ps],
@@ -962,8 +1015,8 @@ class H(BaseHTTPRequestHandler):
     'guessed':bool(me and me['id'] in guessed),'guess_count':len(guessed),'guess_need':need,
     'waiting_for':[x['name'] for x in ps if sub and x['id']!=sub['id'] and x['id'] in active_ids and x['id'] not in guessed],
     'reveal':reveal,'image_run':g['image_run'],'ai_images_enabled':bool(not free_play() and g['access_kind']!='crazygames' and g['ai_images_enabled']),'hero_eligible':bool(not free_play() and g['access_kind']!='crazygames' and g['ai_images_enabled'] and sub and sub['photo_data'] and sub['photo_consent']),
-    'final_image_eligible':final_image_eligible(g,ps),'winner_ids':[p['id'] for p in winners(g,ps)],
-    'tiebreak':tie_data(g),'can_tiebreak':can_tiebreak(g,ps),'instant_visual':instant_url(g['round_no']),
+    'final_image_eligible':final_image_eligible(g,ps),'winner_ids':win_ids,
+    'tiebreak':tie_data(g),'can_tiebreak':not free_play() and can_tiebreak(g,ps),'instant_visual':instant_url(g['round_no']),
     'instant_category':visuals.get(g['round_no']),'final_instant_visual':instant_url(99),
     'hero_status':hero_status,'final_hero_status':final_hero_status,
     'previous_hero':image_url(g,g['round_no']-1) if me and g['status']=='playing' and g['round_no']>0 and g['round_no']-1 in hero_rounds else None,
@@ -1107,6 +1160,7 @@ class H(BaseHTTPRequestHandler):
      room_players=_players(c,g['id']);existing=next((x for x in room_players if client_id and (x['client_id'] or '')==client_id),None) or next((x for x in room_players if _norm_name(x['name'])==_norm_name(name)),None)
      if client_id.startswith('cg:') and g['access_kind']!='crazygames':payload,status={'error':'room_not_available_on_crazygames'},403
      elif client_id.startswith('cg:') and any(x['photo_data'] and x['photo_consent'] for x in room_players):payload,status={'error':'photos_disabled_on_crazygames'},403
+     elif existing and is_bot(existing):payload,status={'error':'name_taken'},409
      elif existing:
       if g['status']!='lobby' and int(existing['active'] if existing['active'] is not None else 1)==0:payload,status={'error':'removed_from_game'},409
       else:
@@ -1164,13 +1218,38 @@ class H(BaseHTTPRequestHandler):
    return self.J({'ok':True,'code':g['code'],'message':{'id':row['id'],'player_id':row['player_id'],'name':row['name'],'kind':row['kind'],'body':row['body'],'created':row['created']}})
   needs_question=act in ('reopen','drop','tiebreak','answer','guess','hero','finalhero','skip','next')
   typ,text,opts,sub=qdata(g,ps) if needs_question else (None,'',[],None)
-  host_actions=('applypurchase','image-settings','start','next','hero','finalhero','skip','settings','reopen','drop','replay','freshroom','tiebreak')
+  host_actions=('pause','resume','end-event','bots','applypurchase','image-settings','start','next','hero','finalhero','skip','settings','reopen','drop','replay','freshroom','tiebreak')
   if act in host_actions and not(d.get('host') and secrets.compare_digest(str(d['host']),g['host'])):return self.J({'error':'forbidden'},403)
+  if act in ('pause','resume','end-event'):
+   if not g['event_data'] or g['status']!='playing' or (d.get('image_run'),d.get('round'))!=(g['image_run'],g['round_no']):return self.J({'error':'invalid_event_state'},409)
+   key=(g['id'],g['image_run'],g['round_no'])
+   with cn() as c:
+    if act=='end-event':
+     changed=c.execute("UPDATE games SET status='finished',answer='' WHERE id=? AND image_run=? AND round_no=? AND status='playing'",key).rowcount
+     if changed:record_game_completion(c,g)
+    else:
+     # A negative clock stores frozen seconds until the host resumes.
+     t=time.time()
+     changed=c.execute("UPDATE round_clocks SET deadline=?-deadline WHERE game_id=? AND image_run=? AND round_no=? AND "+("deadline>?" if act=='pause' else "deadline<0"),(t,*key,*([t] if act=='pause' else []))).rowcount
+   return self.J({'ok':True} if changed else {'error':'stale_clock'},200 if changed else 409)
   if act in ('answer','guess','skip','next','hero'):
+   if g['event_data'] and (round_deadline(g) or 0)<0:return self.J({'error':'paused'},409)
    if g['status']!='playing':return self.J({'error':'not_playing'},409)
    if d.get('image_run') is not None and str(d['image_run'])!=str(g['image_run']):return self.J({'error':'stale_image_run'},409)
    if d.get('round') is not None and str(d['round'])!=str(g['round_no']):return self.J({'error':'stale_round'},409)
   if act=='finalhero' and g['status']!='finished':return self.J({'error':'not_finished'},409)
+  if act=='bots':
+   if not free_play() or g['access_kind']=='crazygames':return self.J({'error':'disabled'},403)
+   with cn() as c:
+    if not USE_PG:c.execute('BEGIN IMMEDIATE')
+    live=c.execute('SELECT * FROM games WHERE id=?'+(' FOR UPDATE' if USE_PG else ''),(g['id'],)).fetchone()
+    room=_players(c,g['id'])
+    if live['status']!='lobby' or len(room)!=1:return self.J({'error':'not_solo'},409)
+    for i,name in enumerate(['נועה','דן'] if game_language(g)=='he' else ['Mia','Dan']):
+     label='🤖 '+name
+     if label==room[0]['name']:label+=' 2'
+     c.execute("INSERT INTO players(game_id,name,token,joined,active,last_seen,adult_confirmed,avatar) VALUES(?,?,?,?,1,?,1,'🤖')",(g['id'],label,'bot.'+secrets.token_urlsafe(20),now(),now()))
+   return self.J({'ok':True})
   if act=='applypurchase':
    return self.J(apply_purchase_to_room(g['id'],d.get('order_id'),d.get('client_id')))
   if act=='image-settings':
@@ -1379,6 +1458,7 @@ class H(BaseHTTPRequestHandler):
    with cn() as c:
     cur=c.execute("UPDATE games SET answer=? WHERE id=? AND answer='' AND status='playing' AND image_run=? AND round_no=? AND EXISTS(SELECT 1 FROM players WHERE id=? AND active=1) AND EXISTS(SELECT 1 FROM round_clocks WHERE game_id=games.id AND image_run=games.image_run AND round_no=games.round_no AND deadline>?)",(ans,g['id'],g['image_run'],g['round_no'],me['id'],time.time()))
     changed=getattr(cur,'rowcount',0)==1
+    if changed:capture_speed(c,g,me['id'])
     if not changed:
      old=c.execute('SELECT answer,image_run,round_no,status FROM games WHERE id=?',(g['id'],)).fetchone()
      if not old or old['status']!='playing' or old['image_run']!=g['image_run'] or old['round_no']!=g['round_no']:return self.J({'error':'stale_round'},409)
@@ -1398,6 +1478,7 @@ class H(BaseHTTPRequestHandler):
     if not any(p['id']==me['id'] and p['active'] for p in ps):return self.J({'error':'invalid_player'},403)
     if USE_PG:c.execute('INSERT INTO guesses(game_id,round_no,player_id,guess) VALUES(?,?,?,?) ON CONFLICT(game_id,round_no,player_id) DO NOTHING',(g['id'],g['round_no'],me['id'],guess))
     else:c.execute('INSERT OR IGNORE INTO guesses(game_id,round_no,player_id,guess) VALUES(?,?,?,?)',(g['id'],g['round_no'],me['id'],guess))
+    capture_speed(c,g,me['id'])
     rows=c.execute('SELECT player_id,guess FROM guesses WHERE game_id=? AND round_no=?',(g['id'],g['round_no'])).fetchall()
     active_ids={x['id'] for x in ps if int(x['active'] if x['active'] is not None else 1)==1}
     need=len([x for x in ps if sub and x['id']!=sub['id'] and x['id'] in active_ids])
