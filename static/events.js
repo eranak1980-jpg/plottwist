@@ -26,7 +26,7 @@
  body :is(.howOverlay,.scoreOverlay,.exampleOverlay){backdrop-filter:none;background:#4c33654a}
  body .toast{box-sizing:border-box}
  }`;
- let logo='',processing=false;
+ let logo='',processing=false,enableAI=false;
  const info=add('a','forEvents',el('home'));info.href='/events';info.hidden=crazygamesMode;
  info.style.cssText='text-align:center;margin:18px auto;color:#6731ae;font-weight:bold';
  const intro=add('p','introFacts',el('home'));el('createModeBtn').parentElement.before(intro);
@@ -41,10 +41,11 @@
   intro.textContent=tr('2–6 שחקנים · כ־10–15 דקות ל־18 שאלות. בסוף מגלים מי מכיר את החבורה הכי טוב, עם דירוג ותארים.','2–6 players · About 10–15 minutes for 18 rounds. Finish with a podium and a title for everyone.');
   demo.textContent=tr('לנסות לבד · 4 סיבובים','Try solo · 4 rounds');
   project.textContent=tr('פתיחת מסך למקרן','Open projector view');
+  info.href='/events?lang='+(uiLang==='he'?'he':'en');
   info.textContent=tr('לחברות ואירועים ←','Companies & events →');
   if(eventForm.hidden)return;
   const values=[...eventForm.querySelectorAll('select,input:not([type=file]),textarea')].map(n=>n.value);
-  eventForm.innerHTML='<label>'+tr('סוג משחק','Game type')+'<select id="eventKind">'+['','team','birthday','party','family'].map((v,i)=>'<option value="'+v+'">'+tr(['רגיל','חברה וגיבוש','יום הולדת','רווקים ורווקות','משפחה'],['Classic','Team building','Birthday','Bachelor / Bachelorette','Family'])[i]+'</option>').join('')+'</select></label><div id="eventFields"><label>'+tr('שם האירוע · עד 24 משתתפים','Event name · Up to 24 players')+'<input id="eventName" maxlength="60"></label><label>'+tr('עד 10 שאלות ״מי הכי״, שאלה בכל שורה, עד 140 תווים','Up to 10 “Who is most likely” questions, one per line, 140 characters each')+'<textarea id="eventQuestions"></textarea></label></div>';
+  eventForm.innerHTML='<label>'+tr('סוג משחק','Game type')+'<select id="eventKind">'+['','team','birthday','party','family'].map((v,i)=>'<option value="'+v+'">'+tr(['רגיל','חברה וגיבוש','יום הולדת','רווקים ורווקות','משפחה'],['Classic','Team building','Birthday','Bachelor / Bachelorette','Family'])[i]+'</option>').join('')+'</select></label><div id="eventFields"><label>'+tr('שם האירוע · עד 48 משתתפים','Event name · Up to 48 players')+'<input id="eventName" maxlength="60"></label><label>'+tr('עד 10 שאלות ״מי הכי״, שאלה בכל שורה, עד 140 תווים','Up to 10 “Who is most likely” questions, one per line, 140 characters each')+'<textarea id="eventQuestions"></textarea></label></div>';
   eventForm.querySelectorAll('select,input:not([type=file]),textarea').forEach((n,i)=>n.value=values[i]||'');
   const label=add('label','',el('eventFields'));
   label.textContent=tr('לוגו לאירוע · אופציונלי','Event logo · optional');
@@ -65,6 +66,10 @@
    }catch{upload.value='';toast(tr('יש לבחור תמונה עד 6 מ״ב','Choose an image up to 6 MB'))}
    finally{processing=false;upload.disabled=false}
   };
+  const ai=add('label','',el('eventFields'));
+  const toggle=add('input','eventAI',ai);toggle.type='checkbox';toggle.style.width='auto';toggle.checked=enableAI;
+  toggle.onchange=()=>enableAI=toggle.checked;
+  ai.append(tr(' אווטאר AI אופציונלי בהסכמה לכל משתתף',' Optional AI avatar with each participant’s consent'));
   el('eventKind').onchange=()=>el('eventFields').hidden=!el('eventKind').value;el('eventKind').onchange()
  }
  labels();new MutationObserver(labels).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
@@ -80,13 +85,14 @@
  function lines(){return el('eventQuestions').value.split('\n').map(q=>q.trim()).filter(Boolean)}
  const request=window.req;
  window.req=function(path,b){
-  if(path==='/api/create'&&el('eventKind')?.value)b={...b,event:{kind:el('eventKind').value,name:el('eventName').value.trim(),questions:lines(),logo}};
+  if(path==='/api/create'&&el('eventKind')?.value)b={...b,event:{kind:el('eventKind').value,name:el('eventName').value.trim(),questions:lines(),logo,ai:enableAI}};
   return request(path,b)
  };
  if(!crazygamesMode){
   window.share=async()=>{
    const url=location.origin+'/?code='+encodeURIComponent(s.code);
    if(navigator.share)try{
+    toast(tr('פתיחת שיתוף…','Opening share…'));
     await navigator.share({title:'MIPO',text:copy.share_text||'Play MIPO',url});
     return toast(tr('השיתוף הושלם','Shared'))
    }catch(e){if(e.name==='AbortError')return}
@@ -190,6 +196,7 @@
   const grid=doc.createElement('div');
   grid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1vh;font-size:clamp(16px,1.6vw,36px)';
   const items=playing&&!d.reveal?d.options:d.status==='lobby'?d.players.map(p=>p.name):standings(d.players);
+  if(items.length>24)grid.style.cssText='display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.5vh;font-size:clamp(14px,1.28vw,30px)';
   for(const item of items){
    const cell=doc.createElement('div');cell.style.cssText='background:#ede4ff;padding:1vh;border-radius:12px';cell.textContent=item;grid.append(cell)
   }
@@ -232,6 +239,7 @@
   document.body.classList.toggle('onBreak',!!d.paused);controls(panel,d);
   title.textContent=d.event_name||'';title.hidden=!d.event_name;
   project.hidden=!(d.event_name&&d.is_host);
+  if(project.hidden&&screenWindow){screenWindow.close();screenWindow=null}
   if(!project.hidden)try{display(d)}catch{screenWindow=null}
   if(d.status!=='finished')return;
   const lines=standings(d.players);awards.replaceChildren();

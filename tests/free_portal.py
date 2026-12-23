@@ -28,6 +28,10 @@ def state(room):return req(f"/api/state/{room['code']}?token={room['token']}&hos
 try:
     p=req('/api/pricing');assert p['free_play'] and p['total_cents']==0 and not p['checkout_enabled']
     assert 'window.MIPO_CONFIG={"freePlay": true}' in req('/')
+    lead=dict(name='Demo',company='',email='demo@example.com',phone='0500000000',date='2099-01-01',participants='32',contact=True)
+    req('/api/event-inquiries',dict(lead,contact=False),400)
+    ref=req('/api/event-inquiries',lead,201)['reference']
+    with k.cn() as c:assert c.execute('SELECT participants FROM event_inquiries WHERE reference=?',(ref,)).fetchone()['participants']==32
     event={'name':'Acme','kind':'team','questions':['Who brings snacks?']}
     payload={'name':'Host','event':event,'rounds':18}
     req('/api/create',payload,403)
@@ -57,6 +61,7 @@ try:
     assert final['status']=='finished' and len(final['winner_ids'])==1
     solo=req('/api/create',dict(name='Solo'))
     route='/api/'+solo['code']+'/'
+    req(route+'portrait',dict(token=solo['token'],consent=False),400)
     req(route+'bots',dict(host=solo['host']))
     req(route+'start',dict(host=solo['host']))
     for i in range(3):

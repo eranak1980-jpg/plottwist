@@ -81,7 +81,7 @@ def cn():
   from psycopg.rows import dict_row
   return CompatConn(psycopg.connect(DATABASE_URL,row_factory=dict_row,connect_timeout=10),True)
  c=sqlite3.connect(DB,timeout=30);c.row_factory=sqlite3.Row;c.execute('PRAGMA busy_timeout=30000');return CompatConn(c,False)
-import mipo_events
+import mipo_events, mipo_avatars
 if USE_PG:
  from psycopg_pool import ConnectionPool
  from psycopg.rows import dict_row
@@ -111,6 +111,8 @@ class request_connection:
     else:raw.close()
 AVATARS=('😎','🦊','🐼','🦁','🐸','🦄','🐯','🐨','🤖','👽','🐙','🐧')
 def init_round_features(c):
+ mipo_avatars.init(c)
+ mipo_events.init(c)
  c.execute("CREATE TABLE IF NOT EXISTS response_times(game_id BIGINT,image_run INTEGER,round_no INTEGER,player_id BIGINT,remaining DOUBLE PRECISION,PRIMARY KEY(game_id,image_run,round_no,player_id))")
  if c.pg:c.execute("ALTER TABLE games ADD COLUMN IF NOT EXISTS event_data TEXT DEFAULT ''")
  elif 'event_data' not in {r['name'] for r in c.execute('PRAGMA table_info(games)').fetchall()}:c.execute("ALTER TABLE games ADD COLUMN event_data TEXT DEFAULT ''")
@@ -383,6 +385,9 @@ def total_rounds(g):
  try:return int(tie_data(g).get('end') or max(6,min(30,int(g['rounds'] or 12))))
  except:return 12
 def record_game_completion(c,g):
+ c.execute('DELETE FROM lobby_avatars WHERE game_id=?',(g['id'],))
+ if mipo_events.settings(g).get('ai'):
+  c.execute("UPDATE players SET photo_data='',photo_consent=0 WHERE game_id=?",(g['id'],))
  budget.complete(c,g['id'])
  analytics.record(c,'game_completed',g['owner_key'] or g['host'],g['id'],{'access':g['access_kind']})
  if g['access_kind']=='trial':analytics.record(c,'trial_completed',g['owner_key'],g['id'])
@@ -875,6 +880,13 @@ class H(BaseHTTPRequestHandler):
   if p=='/play-mipo':return self.F(STATIC/'landing.html')
   if p=='/checkout' or p.startswith('/checkout/'):return self.F(STATIC/'checkout.html')
   if p=='/privacy':return self.F(STATIC/'privacy.html')
+  if p.startswith('/portrait/'):
+   import base64
+   with cn() as c:
+    row=c.execute('SELECT picture FROM lobby_avatars WHERE ticket=? AND created>?',(p.split('/')[-1],time.time()-21600)).fetchone()
+   if not row or not row['picture']:return self.send_error(404)
+   b=base64.b64decode(row['picture'])
+   self.send_response(200);self.send_header('Content-Type','image/jpeg');self.send_header('Cache-Control','private, no-store');self.send_header('Content-Length',str(len(b)));self.end_headers();return self.wfile.write(b)
   if p=='/events':return self.F(STATIC/'events.html')
   if p.startswith('/event-logo/'):
    room=game(p.split('/')[-1])
@@ -992,6 +1004,15 @@ class H(BaseHTTPRequestHandler):
    state_topics=state_topics[:10]
    presence={x['id']:(True if is_bot(x) or (me and x['id']==me['id']) else recently_seen(x)) for x in ps}
    win_ids=[p['id'] for p in winners(g,ps)]
+   ev=mipo_events.settings(g)
+   allow_avatar=free_play() and g['access_kind']!='crazygames' and (not ev or ev.get('ai',False))
+   portraits={}
+   if allow_avatar and me and g['status']!='finished':
+    with cn() as c:portraits=mipo_avatars.state(c,g['id'])
+   def portrait_url(x):
+    path=portraits.get(x['id'],'')
+    if path:return path if path.startswith('/') else ''
+    return player_photo_url(g['code'],x)
    speed={}
    if free_play() and g['status']=='finished':
     with cn() as c:
@@ -1000,18 +1021,18 @@ class H(BaseHTTPRequestHandler):
     win_ids=[p['id'] for p in ps if p['id'] in win_ids][:1]
    return self.J({
     'speed_ranked':free_play() and g['status']=='finished','deadline':deadline,'server_time':time.time(),'round_points':round_points(g),'timed_out':expired,'avatar_choices':AVATARS,
-    'paused':paused,'event_logo':'/event-logo/'+g['code'] if mipo_events.settings(g).get('logo') else '','event_name':mipo_events.settings(g).get('name',''),'code':g['code'],'status':g['status'],'round':g['round_no'],'total':total_rounds(g),'is_host':is_host,
+    'avatar_opt_in':allow_avatar,'avatar_state':portraits.get(me['id'],'') if me else '', 'paused':paused,'event_logo':'/event-logo/'+g['code'] if mipo_events.settings(g).get('logo') else '','event_name':mipo_events.settings(g).get('name',''),'code':g['code'],'status':g['status'],'round':g['round_no'],'total':total_rounds(g),'is_host':is_host,
     'adult_required':adult_required(state_topics,g['spice']),'adults_ready':all(x['adult_confirmed'] for x in ps if x['active']),
     'me':{'adult_confirmed':bool(me['adult_confirmed']),'id':me['id'],'name':me['name'],'gender':me['gender'],'avatar':me['avatar'],'score':me['score'],'has_photo':bool(me['photo_data'])} if me else None,
-    'players':[{'id':x['id'],'name':x['name'],'gender':x['gender'],'avatar':x['avatar'],'score':x['score'],'active':bool(int(x['active'] if x['active'] is not None else 1)),'connected':bool(presence.get(x['id'])),'can_continue_without':bool(is_host and g['status']=='playing' and int(x['active'] if x['active'] is not None else 1)==1 and (not me or x['id']!=me['id']) and not presence.get(x['id'])),'has_photo':bool(x['photo_data']),'photo_url':player_photo_url(g['code'],x)} for x in ps],
+    'players':[{'id':x['id'],'name':x['name'],'gender':x['gender'],'avatar':x['avatar'],'score':x['score'],'active':bool(int(x['active'] if x['active'] is not None else 1)),'connected':bool(presence.get(x['id'])),'can_continue_without':bool(is_host and g['status']=='playing' and int(x['active'] if x['active'] is not None else 1)==1 and (not me or x['id']!=me['id']) and not presence.get(x['id'])),'has_photo':bool(x['photo_data']),'photo_url':portrait_url(x)} for x in ps],
     'photo_count':sum(1 for x in ps if x['photo_data']),
     'can_reopen':bool(is_host and g['status']=='playing' and int(g['round_no'])==0 and not mem(g)),
-    'subject':{'id':sub['id'],'name':sub['name'],'gender':sub['gender'],'avatar':sub['avatar'],'has_photo':bool(sub['photo_data']),'photo_url':player_photo_url(g['code'],sub)} if sub else None,
+    'subject':{'id':sub['id'],'name':sub['name'],'gender':sub['gender'],'avatar':sub['avatar'],'has_photo':bool(sub['photo_data']),'photo_url':portrait_url(sub)} if sub else None,
     'type':typ,'question':text,'options':opts,'answer':shown if reveal else None,'feedback_reasons':feedback_reasons,
     # Match Twist secret answers were removed: Reveal chat/reactions are non-blocking.
     'interactive':'','interactive_match':None,
     'answered':bool(g['answer']),'my_guess':myguess,'my_correct':iscorrect,
-    'all_guesses':[{'player_id':x['id'],'name':x['name'],'gender':x['gender'],'avatar':x['avatar'],'guess':guessed.get(x['id']),'correct':guessed.get(x['id'])==actual,'photo_url':player_photo_url(g['code'],x)} for x in ps if sub and x['id']!=sub['id'] and x['id'] in guessed] if reveal else [],
+    'all_guesses':[{'player_id':x['id'],'name':x['name'],'gender':x['gender'],'avatar':x['avatar'],'guess':guessed.get(x['id']),'correct':guessed.get(x['id'])==actual,'photo_url':portrait_url(x)} for x in ps if sub and x['id']!=sub['id'] and x['id'] in guessed] if reveal else [],
     'guessed':bool(me and me['id'] in guessed),'guess_count':len(guessed),'guess_need':need,
     'waiting_for':[x['name'] for x in ps if sub and x['id']!=sub['id'] and x['id'] in active_ids and x['id'] not in guessed],
     'reveal':reveal,'image_run':g['image_run'],'ai_images_enabled':bool(not free_play() and g['access_kind']!='crazygames' and g['ai_images_enabled']),'hero_eligible':bool(not free_play() and g['access_kind']!='crazygames' and g['ai_images_enabled'] and sub and sub['photo_data'] and sub['photo_consent']),
@@ -1039,6 +1060,7 @@ class H(BaseHTTPRequestHandler):
   except commerce.CommerceError as e:return self.J({'error':e.code},e.status)
  def post_impl(self):
   p=urlparse(self.path).path
+  if p=='/api/event-inquiries':return mipo_events.inquiry(self,cn)
   if p in ('/checkout/success','/checkout/failure','/checkout/cancel'):
    # Provider redirects are navigation only. Never grant access from their data.
    raw=self.rfile.read(min(int(self.headers.get('Content-Length','0')),65536))
@@ -1167,7 +1189,7 @@ class H(BaseHTTPRequestHandler):
        c.execute("UPDATE players SET active=1,last_seen=?,client_id=CASE WHEN client_id='' THEN ? ELSE client_id END WHERE id=?",(now(),client_id,existing['id']))
        payload={'code':g['code'],'token':existing['token'],'name':existing['name'],'recovered':True}
      elif g['status']!='lobby':payload,status={'error':'started'},409
-     elif g['event_data'] and len(room_players)>=24:payload,status={'error':'room_full'},409
+     elif g['event_data'] and len(room_players)>=48:payload,status={'error':'room_full'},409
      elif g['access_kind']=='crazygames' and sum(int(x['active'] or 0)==1 for x in room_players)>=6:payload,status={'error':'room_full'},409
      else:
       tok=secrets.token_urlsafe(16)
@@ -1178,7 +1200,7 @@ class H(BaseHTTPRequestHandler):
   a=p.strip('/').split('/')
   if len(a)!=3 or a[0]!='api':return self.J({'error':'not_found'},404)
   act=a[2];tok=str(d.get('token',''))
-  player_actions=('photo','answer','guess','chat','profile','topicvote','adultconfirm','matchanswer')
+  player_actions=('portrait','photo','answer','guess','chat','profile','topicvote','adultconfirm','matchanswer')
   g=game_for_token(a[1],tok) if act in player_actions else game(a[1])
   if not g:return self.J({'error':'room_not_found'},404)
   ps=players(g['id'])
@@ -1272,6 +1294,7 @@ class H(BaseHTTPRequestHandler):
     # A preserved room means the currently active crew. Players already removed
     # from the run stay removed; photos, tokens, profiles and consents remain.
     c.execute('DELETE FROM players WHERE game_id=? AND active=0',(g['id'],))
+    c.execute('DELETE FROM lobby_avatars WHERE game_id=?',(g['id'],))
     c.execute("UPDATE games SET code=?,status='lobby',round_no=0,answer='',memory='[]',custom_questions='[]',tiebreak='{}',image_run=image_run+1,access_kind=CASE WHEN ?<>'' THEN 'paid' ELSE access_kind END,entitlement_id=CASE WHEN ?<>'' THEN ? ELSE entitlement_id END,max_rounds=CASE WHEN ?<>'' THEN 18 ELSE max_rounds END,rounds=CASE WHEN ?<>'' AND rounds>18 THEN 18 ELSE rounds END WHERE id=? AND code=?",(new_code,entitlement,entitlement,entitlement,entitlement,entitlement,g['id'],old_code))
     c.execute('UPDATE players SET score=0,last_seen=? WHERE game_id=?',(now(),g['id']))
     for table in ('guesses','round_scores','match_answers','match_scores','image_jobs','hero_scenes','instant_scenes','chat_messages'):
@@ -1378,7 +1401,15 @@ class H(BaseHTTPRequestHandler):
    if gender not in ('male','female','unspecified'):return self.J({'error':'invalid_gender'},400)
    with cn() as c:c.execute('UPDATE players SET gender=?,avatar=? WHERE id=?',(gender,avatar,me['id']))
    return self.J({'ok':True})
+  if act=='portrait':
+   me=next((x for x in ps if x['token']==tok and x['active']),None)
+   ev=mipo_events.settings(g)
+   if not me or not free_play() or g['access_kind']=='crazygames' or (ev and not ev.get('ai')):return self.J({'error':'unavailable'},403)
+   if g['status']!='lobby' or d.get('consent') is not True:return self.J({'error':'lobby_consent_required'},400)
+   status=mipo_avatars.submit(cn,g,me['id'],d.get('data_url'))
+   return self.J({'ok':True} if status==202 else {'error':'portrait_unavailable'},status)
   if act=='photo':
+   if mipo_events.settings(g).get('ai'):return self.J({'error':'portrait_only'},403)
    me=next((x for x in ps if x['token']==d.get('token')),None);data=d.get('data_url','')
    if not me:return self.J({'error':'player_not_found'},404)
    with cn() as c:cg_room=crazygames_room(c,g)
@@ -1536,7 +1567,7 @@ class H(BaseHTTPRequestHandler):
   return self.J({'error':'not_found'},404)
  def log_message(self,*a):pass
 def _background_startup():
- if free_play():return
+ if free_play():return mipo_avatars.maintain(cn)
  try:
   if LEGACY_INSTANT_IMAGES:instant.warm()
   warm_image_runtime();image_jobs.recover(cn,generate_many)

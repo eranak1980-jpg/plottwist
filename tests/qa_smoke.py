@@ -250,7 +250,7 @@ print('QA_POLL_RENDER_GUARD_OK')
 server=(Path(__file__).resolve().parents[1]/'kyc_server.py').read_text()
 state_block=server[server.index("if p.startswith('/api/state/')"):server.index("def do_POST")]
 assert "'hero':image_url(g," in state_block
-assert "'photo_url':player_photo_url(" in state_block
+assert "'photo_url':portrait_url(" in state_block and "return player_photo_url(g['code'],x)" in state_block
 assert "'image_data':" not in state_block
 print('QA_STATE_PAYLOAD_REFERENCES_ONLY_OK')
 
